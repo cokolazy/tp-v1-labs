@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { motion, useScroll, useTransform, type MotionValue } from 'framer-motion';
+import { useTurntableStore } from '../../store/useTurntableStore';
 import { ScrambleText } from './ScrambleText';
 
 const TICKER_ITEMS = [
@@ -42,6 +43,7 @@ function ScrollWord({ word, progress, range, accent = false }: ScrollWordProps) 
 const ACCENT_WORDS = new Set(['TP-V1', '6.5mm', 'direct-drive', 'OLED', 'stylus.']);
 
 export function ManifestoSection() {
+  const openFilmModal = useTurntableStore((s) => s.openFilmModal);
   const manifestoRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({
     target: manifestoRef,
@@ -119,6 +121,24 @@ export function ManifestoSection() {
                 SUB-20 HZ
               </span>
             </div>
+
+            <button
+              id="btn-manifesto-film"
+              type="button"
+              onClick={openFilmModal}
+              className="group chamfer-cta relative overflow-hidden mt-gutter-sm w-full min-h-[44px] px-gutter-md bg-obsidian text-on-obsidian inline-flex items-center justify-between gap-gutter-xs uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <span className="kinetic-curtain bg-primary" aria-hidden="true" />
+              <span className="relative z-10 font-label text-[10px] tracking-[0.12em] text-secondary group-hover:text-on-primary transition-colors">
+                00:35 REEL
+              </span>
+              <span className="roll-slot relative z-10 h-[16px] font-label text-label-md whitespace-nowrap">
+                <span className="roll-primary">WATCH FILM ↗</span>
+                <span className="roll-secondary text-on-primary" aria-hidden="true">
+                  WATCH FILM ↗
+                </span>
+              </span>
+            </button>
           </div>
         </div>
 

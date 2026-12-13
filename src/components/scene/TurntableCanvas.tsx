@@ -59,10 +59,13 @@ function CameraRig() {
 
   const cameraPreset = useTurntableStore((s) => s.cameraPreset);
   const cameraPresetTrigger = useTurntableStore((s) => s.cameraPresetTrigger);
+  const exploded = useTurntableStore((s) => s.exploded);
   const isDraggingHardware = useTurntableStore((s) => s.isDraggingHardware);
   const setCameraAngles = useTurntableStore((s) => s.setCameraAngles);
 
   const isLerpingRef = useRef(false);
+  const prevTriggerRef = useRef(cameraPresetTrigger);
+  const prevExplodedRef = useRef(exploded);
   const goalPosRef = useRef(new THREE.Vector3());
   const goalTargetRef = useRef(new THREE.Vector3(0.05, 0.26, 0.04));
   const offsetVecRef = useRef(new THREE.Vector3());
@@ -71,9 +74,30 @@ function CameraRig() {
   const isPortraitMobile = size.width < 640;
   const distanceScale = isPortraitMobile ? 1.52 : size.width < 1024 ? 1.16 : 1.0;
 
-  // Set initial HERO pose immediately on mount and cleanly adapt if viewport crosses mobile/desktop breakpoint
+  const computeEffectivePose = (preset: CameraPreset, isExploded: boolean): CameraPresetPose => {
+    const base = PRESET_POSES[preset];
+    if (!isExploded) return base;
+    // Pull back and elevate target cleanly so the full 7-layer exploded stack fits inside 100vh
+    if (preset === 'TOP') {
+      return {
+        azimuthDeg: 28,
+        elevationDeg: 38,
+        distance: base.distance * 1.24,
+        target: [0.0, 0.56, 0.04],
+      };
+    }
+    return {
+      azimuthDeg: preset === 'STYLUS' ? 48 : base.azimuthDeg,
+      elevationDeg: Math.min(28, base.elevationDeg + 4),
+      distance: preset === 'STYLUS' ? 6.6 : base.distance * 1.26,
+      target: [base.target[0], base.target[1] + 0.34, base.target[2]],
+    };
+  };
+
+  // Set initial pose immediately on mount and cleanly adapt if viewport crosses mobile/desktop breakpoint
   useEffect(() => {
-    const pose = PRESET_POSES[useTurntableStore.getState().cameraPreset];
+    const state = useTurntableStore.getState();
+    const pose = computeEffectivePose(state.cameraPreset, state.exploded);
     computeSphericalPosition(pose, distanceScale, goalPosRef.current);
     goalTargetRef.current.set(
       pose.target[0],
@@ -87,10 +111,16 @@ function CameraRig() {
     }
   }, [camera, distanceScale, isPortraitMobile]);
 
-  // Trigger smooth lerp whenever user clicks HERO / TOP / STYLUS preset
+  // Smoothly lerp camera whenever preset changes OR Exploded View is toggled
   useEffect(() => {
-    if (cameraPresetTrigger === 0) return;
-    const pose = PRESET_POSES[cameraPreset];
+    const triggerChanged = cameraPresetTrigger !== prevTriggerRef.current;
+    const explodedChanged = exploded !== prevExplodedRef.current;
+    prevTriggerRef.current = cameraPresetTrigger;
+    prevExplodedRef.current = exploded;
+
+    if (!triggerChanged && !explodedChanged) return;
+
+    const pose = computeEffectivePose(cameraPreset, exploded);
     computeSphericalPosition(pose, distanceScale, goalPosRef.current);
     goalTargetRef.current.set(
       pose.target[0],
@@ -98,7 +128,7 @@ function CameraRig() {
       pose.target[2]
     );
     isLerpingRef.current = true;
-  }, [cameraPreset, cameraPresetTrigger, distanceScale, isPortraitMobile]);
+  }, [cameraPreset, cameraPresetTrigger, exploded, distanceScale, isPortraitMobile]);
 
   useFrame((_, rawDelta) => {
     const controls = controlsRef.current;
@@ -149,7 +179,7 @@ function CameraRig() {
       dampingFactor={0.07}
       enablePan={false}
       minDistance={2.8}
-      maxDistance={15.0}
+      maxDistance={18.5}
       minPolarAngle={0.14}
       maxPolarAngle={Math.PI / 2 - 0.06}
       onStart={() => {

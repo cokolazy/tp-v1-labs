@@ -7,6 +7,8 @@ import { useTurntableStore } from '../store/useTurntableStore';
  * - ArrowLeft / [ : Previous track
  * - ArrowRight / ] : Next track
  * - 1 / 2 / 3: Camera presets (HERO / TOP / STYLUS)
+ * - E: Toggle 3D Exploded View
+ * - F: Toggle OLED Audio / Focus mode
  * - R: Toggle 33 / 45 RPM
  * - C: Toggle analog vinyl crackle
  */
@@ -27,6 +29,11 @@ export function useKeyboardShortcuts(): void {
       }
 
       const store = useTurntableStore.getState();
+
+      // Let the Product Film modal own Escape and video Space controls while open
+      if (store.filmModalOpen) {
+        return;
+      }
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -53,6 +60,9 @@ export function useKeyboardShortcuts(): void {
         store.setCameraPreset('TOP');
       } else if (e.key === '3') {
         store.setCameraPreset('STYLUS');
+      } else if (e.key === 'e' || e.key === 'E') {
+        e.preventDefault();
+        store.toggleExploded();
       } else if (e.key === 'f' || e.key === 'F') {
         store.toggleOledMode();
       } else if (e.key === 'r' || e.key === 'R') {

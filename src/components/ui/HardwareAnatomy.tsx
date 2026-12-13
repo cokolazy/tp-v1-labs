@@ -85,6 +85,7 @@ const ANATOMY_MODULES: AnatomyModule[] = [
 
 export function HardwareAnatomy() {
   const setCameraPreset = useTurntableStore((s) => s.setCameraPreset);
+  const setExploded = useTurntableStore((s) => s.setExploded);
   const [activeIdx, setActiveIdx] = useState(0);
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
   const manualLockUntilRef = useRef(0);
@@ -127,6 +128,11 @@ export function HardwareAnatomy() {
 
   const handleInspect3D = (preset: CameraPreset) => {
     setCameraPreset(preset);
+    scrollToSection('#stage');
+  };
+
+  const handleExplodeIn3D = () => {
+    setExploded(true);
     scrollToSection('#stage');
   };
 
@@ -459,6 +465,25 @@ export function HardwareAnatomy() {
               );
             })}
           </div>
+
+          {/* Direct 3D Exploded View Launch CTA */}
+          <button
+            id="btn-anatomy-explode"
+            type="button"
+            onClick={handleExplodeIn3D}
+            className="group chamfer-cta relative overflow-hidden w-full min-h-[48px] px-gutter-md bg-primary text-on-primary inline-flex items-center justify-between gap-gutter-sm uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-obsidian"
+          >
+            <span className="kinetic-curtain bg-obsidian" aria-hidden="true" />
+            <span className="relative z-10 font-label text-label-sm tracking-[0.12em] text-on-primary/80 group-hover:text-secondary transition-colors">
+              7-LAYER INTERNAL HARDWARE VIEW
+            </span>
+            <span className="roll-slot relative z-10 h-[18px] font-label text-label-md whitespace-nowrap">
+              <span className="roll-primary">EXPLODE IN 3D ↗</span>
+              <span className="roll-secondary text-primary" aria-hidden="true">
+                EXPLODE IN 3D ↗
+              </span>
+            </span>
+          </button>
         </div>
 
         {/* Right Scrolling Product Knowledge Cards Column */}

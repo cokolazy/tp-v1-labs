@@ -1,0 +1,30 @@
+{
+  "name": "tp-v1-labs-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone Remotion 35s product introduction video for TP-V1 LABS",
+  "scripts": {
+    "dev": "remotion studio",
+    "studio": "remotion studio",
+    "generate:audio": "node scripts/generate-soundtrack.mjs",
+    "render": "remotion render TPV1-ProductIntro-16x9 out/tp-v1-intro.mp4",
+    "render:vertical": "remotion render TPV1-ProductIntro-9x16 out/tp-v1-intro-9x16.mp4",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@react-three/drei": "^9.122.0",
+    "@react-three/fiber": "^8.18.0",
+    "@remotion/cli": "4.0.242",
+    "@remotion/google-fonts": "4.0.242",
+    "@remotion/three": "^4.0.242",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "4.0.242",
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/three": "^0.169.0",
+    "typescript": "^5.6.3"
+  }
+}

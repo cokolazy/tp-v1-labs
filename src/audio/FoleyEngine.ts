@@ -335,6 +335,82 @@ class FoleyEngine {
   }
 
   /**
+   * Precision pneumatic rail slide & machined detent click when toggling 3D Exploded View.
+   */
+  public playExplodeSlide(expanding: boolean): void {
+    if (!this.ctx || !this.foleyBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    // Layer 1: Filtered pneumatic air-rail glide
+    const air = this.ctx.createBufferSource();
+    air.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.9;
+    if (expanding) {
+      bp.frequency.setValueAtTime(620, now);
+      bp.frequency.exponentialRampToValueAtTime(2250, now + 0.28);
+    } else {
+      bp.frequency.setValueAtTime(2050, now);
+      bp.frequency.exponentialRampToValueAtTime(540, now + 0.26);
+    }
+
+    const airEnv = this.ctx.createGain();
+    airEnv.gain.setValueAtTime(0.001, now);
+    airEnv.gain.linearRampToValueAtTime(0.18, now + 0.045);
+    airEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
+
+    air.connect(bp);
+    bp.connect(airEnv);
+    airEnv.connect(this.foleyBus);
+    air.start(now, Math.random() * 0.15, 0.34);
+
+    // Layer 2: Soft precision actuator glide tone
+    const servo = this.ctx.createOscillator();
+    servo.type = 'triangle';
+    if (expanding) {
+      servo.frequency.setValueAtTime(115, now);
+      servo.frequency.exponentialRampToValueAtTime(220, now + 0.24);
+    } else {
+      servo.frequency.setValueAtTime(205, now);
+      servo.frequency.exponentialRampToValueAtTime(92, now + 0.24);
+    }
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 520;
+
+    const sEnv = this.ctx.createGain();
+    sEnv.gain.setValueAtTime(0.001, now);
+    sEnv.gain.linearRampToValueAtTime(0.09, now + 0.03);
+    sEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+
+    servo.connect(lp);
+    lp.connect(sEnv);
+    sEnv.connect(this.foleyBus);
+    servo.start(now);
+    servo.stop(now + 0.29);
+
+    // Layer 3: Subtle machined lock detent at travel settle
+    const lockT = now + 0.23;
+    const detent = this.ctx.createOscillator();
+    detent.type = 'sine';
+    detent.frequency.setValueAtTime(expanding ? 1680 : 1240, lockT);
+    detent.frequency.exponentialRampToValueAtTime(expanding ? 940 : 620, lockT + 0.022);
+
+    const dEnv = this.ctx.createGain();
+    dEnv.gain.setValueAtTime(0.001, lockT);
+    dEnv.gain.linearRampToValueAtTime(0.11, lockT + 0.002);
+    dEnv.gain.exponentialRampToValueAtTime(0.001, lockT + 0.028);
+
+    detent.connect(dEnv);
+    dEnv.connect(this.foleyBus);
+    detent.start(lockT);
+    detent.stop(lockT + 0.032);
+  }
+
+  /**
    * Warm analog studio harmonic chime on Focus / Break Pomodoro session completion.
    */
   public playFocusChime(): void {

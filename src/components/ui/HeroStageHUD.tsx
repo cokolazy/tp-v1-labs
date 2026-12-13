@@ -25,6 +25,7 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
   const rpm = useTurntableStore((s) => s.rpm);
   const finish = useTurntableStore((s) => s.finish);
   const isSwappingVinyl = useTurntableStore((s) => s.isSwappingVinyl);
+  const exploded = useTurntableStore((s) => s.exploded);
   const cameraPreset = useTurntableStore((s) => s.cameraPreset);
   const cameraAzimuth = useTurntableStore((s) => s.cameraAzimuth);
   const cameraElevation = useTurntableStore((s) => s.cameraElevation);
@@ -42,6 +43,8 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
   const autoStopOnFocusEnd = useTurntableStore((s) => s.autoStopOnFocusEnd);
 
   const setCameraPreset = useTurntableStore((s) => s.setCameraPreset);
+  const toggleExploded = useTurntableStore((s) => s.toggleExploded);
+  const openFilmModal = useTurntableStore((s) => s.openFilmModal);
   const setOledMode = useTurntableStore((s) => s.setOledMode);
   const setFocusPreset = useTurntableStore((s) => s.setFocusPreset);
   const toggleFocusTimer = useTurntableStore((s) => s.toggleFocusTimer);
@@ -54,25 +57,29 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
       ? 'LOCAL'
       : `CH-${String(activeTrackIdx + 1).padStart(2, '0')}`;
 
-  const oledStatusText = isSwappingVinyl
-    ? 'SWAPPING VINYL DISC'
-    : deckPhase === 'PLAYING'
-      ? 'DSP ACTIVE // PLAYING'
-      : deckPhase === 'CUEING'
-        ? 'CUEING STYLUS // SPIN-UP'
-        : deckPhase === 'RETURNING'
-          ? 'ARM RETURN // BRAKING'
-          : 'READY // STANDBY';
+  const oledStatusText = exploded
+    ? 'EXPLODED // 7 LAYERS'
+    : isSwappingVinyl
+      ? 'SWAPPING VINYL DISC'
+      : deckPhase === 'PLAYING'
+        ? 'DSP ACTIVE // PLAYING'
+        : deckPhase === 'CUEING'
+          ? 'CUEING STYLUS // SPIN-UP'
+          : deckPhase === 'RETURNING'
+            ? 'ARM RETURN // BRAKING'
+            : 'READY // STANDBY';
 
-  const platterStatusText = isSwappingVinyl
-    ? 'SWAPPING DISC'
-    : deckPhase === 'PLAYING'
-      ? 'PLATTER LOCKED'
-      : deckPhase === 'CUEING'
-        ? 'PLATTER SPIN-UP'
-        : deckPhase === 'RETURNING'
-          ? 'PLATTER COAST'
-          : 'DECK STANDBY';
+  const platterStatusText = exploded
+    ? 'EXPLODED VIEW'
+    : isSwappingVinyl
+      ? 'SWAPPING DISC'
+      : deckPhase === 'PLAYING'
+        ? 'PLATTER LOCKED'
+        : deckPhase === 'CUEING'
+          ? 'PLATTER SPIN-UP'
+          : deckPhase === 'RETURNING'
+            ? 'PLATTER COAST'
+            : 'DECK STANDBY';
 
   const focusProgressPct =
     focusTotalSec > 0
@@ -125,55 +132,113 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
             </p>
           </div>
 
-          {/* Top-Right: Live Camera Angle Telemetry + 3 Tactile Kinetic Segmented Buttons */}
+          {/* Top-Right: Live Camera Telemetry + Watch Film CTA + Camera Presets & Explode Toggle */}
           <div className="pointer-events-auto flex flex-col items-start sm:items-end gap-gutter-sm shrink-0">
-            <div className="bg-light-surface-card dark:bg-dark-surface-card border border-light-border dark:border-dark-border px-gutter-md py-gutter-xs inline-flex items-center gap-gutter-sm">
-              <span className="w-1.5 h-1.5 bg-primary inline-block" aria-hidden="true" />
-              <span
-                id="cam-telemetry"
-                className="font-label text-label-md uppercase tabular-nums text-light-on-surface-card dark:text-dark-on-surface-card"
+            <div className="flex flex-wrap items-center gap-gutter-xs sm:gap-gutter-sm">
+              <div className="bg-light-surface-card dark:bg-dark-surface-card border border-light-border dark:border-dark-border px-gutter-md min-h-[44px] inline-flex items-center gap-gutter-sm">
+                <span className="w-1.5 h-1.5 bg-primary inline-block" aria-hidden="true" />
+                <span
+                  id="cam-telemetry"
+                  className="font-label text-label-md uppercase tabular-nums text-light-on-surface-card dark:text-dark-on-surface-card"
+                >
+                  CAM {cameraAzimuth}° / {cameraElevation}°
+                </span>
+              </div>
+
+              <button
+                id="btn-watch-film"
+                type="button"
+                onClick={openFilmModal}
+                className="group chamfer-cta relative overflow-hidden min-h-[44px] px-3 sm:px-gutter-md bg-obsidian text-on-obsidian inline-flex items-center justify-center gap-1.5 uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
-                CAM {cameraAzimuth}° / {cameraElevation}°
-              </span>
+                <span className="kinetic-curtain bg-primary" aria-hidden="true" />
+                <span
+                  className="relative z-10 w-1.5 h-1.5 bg-primary group-hover:bg-on-primary inline-block shrink-0 transition-colors"
+                  aria-hidden="true"
+                />
+                <span className="roll-slot relative z-10 h-[16px] font-label text-label-md whitespace-nowrap">
+                  <span className="roll-primary">WATCH FILM ↗</span>
+                  <span className="roll-secondary text-on-primary" aria-hidden="true">
+                    WATCH FILM ↗
+                  </span>
+                </span>
+              </button>
             </div>
 
-            <div
-              className="inline-flex border border-light-border dark:border-dark-border bg-light-surface-card dark:bg-dark-surface-card divide-x divide-light-border dark:divide-dark-border"
-              role="group"
-              aria-label="Camera angle presets"
-            >
-              {CAMERA_PRESETS.map((preset) => {
-                const active = cameraPreset === preset;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setCameraPreset(preset)}
-                    className={`group relative overflow-hidden min-h-[44px] px-3 sm:px-gutter-md inline-flex items-center justify-center uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
-                      active
-                        ? 'bg-obsidian text-on-obsidian'
-                        : 'bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card'
-                    }`}
-                  >
-                    <span
-                      className={`kinetic-curtain ${active ? 'bg-primary' : 'bg-obsidian'}`}
-                      aria-hidden="true"
-                    />
-                    <span className="roll-slot relative z-10 h-[16px] font-label text-label-md">
-                      <span className="roll-primary">{preset}</span>
+            <div className="flex flex-wrap items-center gap-gutter-xs sm:gap-gutter-sm">
+              <div
+                className="inline-flex border border-light-border dark:border-dark-border bg-light-surface-card dark:bg-dark-surface-card divide-x divide-light-border dark:divide-dark-border"
+                role="group"
+                aria-label="Camera angle presets"
+              >
+                {CAMERA_PRESETS.map((preset) => {
+                  const active = cameraPreset === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setCameraPreset(preset)}
+                      className={`group relative overflow-hidden min-h-[44px] px-3 sm:px-gutter-md inline-flex items-center justify-center uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                        active
+                          ? 'bg-obsidian text-on-obsidian'
+                          : 'bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card'
+                      }`}
+                    >
                       <span
-                        className={`roll-secondary ${
-                          active ? 'text-on-primary' : 'text-on-obsidian'
-                        }`}
+                        className={`kinetic-curtain ${active ? 'bg-primary' : 'bg-obsidian'}`}
                         aria-hidden="true"
-                      >
-                        {preset}
+                      />
+                      <span className="roll-slot relative z-10 h-[16px] font-label text-label-md">
+                        <span className="roll-primary">{preset}</span>
+                        <span
+                          className={`roll-secondary ${
+                            active ? 'text-on-primary' : 'text-on-obsidian'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {preset}
+                        </span>
                       </span>
-                    </span>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                id="btn-explode"
+                type="button"
+                aria-pressed={exploded}
+                title="Toggle 3D Exploded View (E)"
+                onClick={toggleExploded}
+                className={`group relative overflow-hidden min-h-[44px] px-3 sm:px-gutter-md border inline-flex items-center justify-center gap-1.5 uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                  exploded
+                    ? 'bg-primary text-on-primary border-primary'
+                    : 'bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card border-light-border dark:border-dark-border'
+                }`}
+              >
+                <span
+                  className={`kinetic-curtain ${exploded ? 'bg-obsidian' : 'bg-obsidian'}`}
+                  aria-hidden="true"
+                />
+                <span
+                  className={`relative z-10 w-1.5 h-1.5 inline-block shrink-0 ${
+                    exploded ? 'bg-on-primary group-hover:bg-primary' : 'bg-primary'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="roll-slot relative z-10 h-[16px] font-label text-label-md whitespace-nowrap">
+                  <span className="roll-primary">EXPLODE</span>
+                  <span
+                    className={`roll-secondary ${
+                      exploded ? 'text-primary' : 'text-on-obsidian'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    EXPLODE
+                  </span>
+                </span>
+              </button>
             </div>
           </div>
         </div>
@@ -380,7 +445,7 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
                 [CLICK CHASSIS TO PLAY] · [DRAG TO ORBIT]
               </span>
               <span className="hidden sm:inline font-label text-[10px] tracking-[0.11em] uppercase text-metadata/80 dark:text-dark-on-surface-muted/80">
-                [SPACE] PLAY/STOP · [←/→] TRACK · [1-3] CAM · [F] FOCUS · [R] RPM · [C] CRACKLE
+                [SPACE] PLAY/STOP · [←/→] TRACK · [1-3] CAM · [E] EXPLODE · [F] FOCUS · [R] RPM · [C] CRACKLE
               </span>
             </div>
           </div>

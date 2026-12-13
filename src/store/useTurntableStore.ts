@@ -99,6 +99,8 @@ export interface TurntableState {
   cameraAzimuth: number;
   cameraElevation: number;
   isDraggingHardware: boolean;
+  exploded: boolean;
+  filmModalOpen: boolean;
   keyPressPulse: { key: KeycapId; seq: number } | null;
   oledPulse: { seq: number; label: string } | null;
   oledMode: OledMode;
@@ -134,6 +136,10 @@ export interface TurntableState {
   setCameraPreset: (preset: CameraPreset) => void;
   setCameraAngles: (azimuth: number, elevation: number) => void;
   setDraggingHardware: (dragging: boolean) => void;
+  toggleExploded: () => void;
+  setExploded: (val: boolean) => void;
+  openFilmModal: () => void;
+  closeFilmModal: () => void;
   triggerKeyPulse: (key: KeycapId, foley?: 'heavy' | 'light' | 'none') => void;
   setOledMode: (mode: OledMode) => void;
   toggleOledMode: () => void;
@@ -193,6 +199,8 @@ export const useTurntableStore = create<TurntableState>()(
       cameraAzimuth: 42,
       cameraElevation: 18,
       isDraggingHardware: false,
+      exploded: false,
+      filmModalOpen: false,
       keyPressPulse: null,
       oledPulse: null,
       oledMode: 'AUDIO',
@@ -243,9 +251,13 @@ export const useTurntableStore = create<TurntableState>()(
         if (activeTrack.source === 'archive') {
           audioEngine.prewarmTrack(activeTrack.synthId);
         }
+        if (state.exploded) {
+          foleyEngine.playExplodeSlide(false);
+        }
 
         set({
           isPlaying: true,
+          exploded: false,
           deckPhase: 'CUEING',
           keyPressPulse: { key: 'PLAY', seq: ++keyPulseCounter },
         });
@@ -402,6 +414,61 @@ export const useTurntableStore = create<TurntableState>()(
         }),
 
       setDraggingHardware: (isDraggingHardware) => set({ isDraggingHardware }),
+
+      toggleExploded: () => {
+        get().setExploded(!get().exploded);
+      },
+
+      setExploded: (val) => {
+        const state = get();
+        if (state.exploded === val) return;
+        audioEngine.unlock();
+        foleyEngine.playExplodeSlide(val);
+
+        if (val) {
+          const needsPark =
+            state.isPlaying || state.stylusOnVinyl || state.deckPhase === 'CUEING';
+          if (state.stylusOnVinyl) {
+            foleyEngine.playStylusLift();
+          }
+          if (audioEngine.getIsPlaying()) {
+            audioEngine.pause();
+          }
+          foleyEngine.setCrackleState(state.crackleOn, false);
+          set({
+            exploded: true,
+            isPlaying: false,
+            stylusOnVinyl: false,
+            deckPhase: needsPark ? 'RETURNING' : 'STANDBY',
+            stopNonce: needsPark ? state.stopNonce + 1 : state.stopNonce,
+            elapsedSec: audioEngine.getIsPlaying()
+              ? audioEngine.getElapsedSec()
+              : state.elapsedSec,
+            oledPulse: { seq: ++oledPulseCounter, label: 'EXPLODED // 7 LAYERS' },
+          });
+        } else {
+          set({
+            exploded: false,
+            oledPulse: { seq: ++oledPulseCounter, label: 'CHASSIS LOCKED' },
+          });
+        }
+      },
+
+      openFilmModal: () => {
+        audioEngine.unlock();
+        foleyEngine.playKeycapClick('light');
+        const state = get();
+        if (state.isPlaying) {
+          state.pause();
+        }
+        set({ filmModalOpen: true });
+      },
+
+      closeFilmModal: () => {
+        audioEngine.unlock();
+        foleyEngine.playKeycapClick('light');
+        set({ filmModalOpen: false });
+      },
 
       triggerKeyPulse: (key, foley = 'light') => {
         audioEngine.unlock();

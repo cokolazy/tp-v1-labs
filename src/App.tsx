@@ -11,6 +11,7 @@ import { DatasheetSection } from './components/ui/DatasheetSection';
 import { MegaFooter } from './components/ui/MegaFooter';
 import { Preloader } from './components/ui/Preloader';
 import { GlobalDropOverlay } from './components/ui/GlobalDropOverlay';
+import { ProductFilmModal } from './components/ui/ProductFilmModal';
 import { TurntableCanvas } from './components/scene/TurntableCanvas';
 import { useTurntableStore } from './store/useTurntableStore';
 import { useAudioSync } from './audio/useAudioSync';
@@ -47,6 +48,7 @@ export function App() {
     <>
       <Preloader />
       <GlobalDropOverlay />
+      <ProductFilmModal />
       <div className="min-h-screen w-full flex flex-col bg-light-surface dark:bg-dark-surface">
         <TopNavBar />
 
