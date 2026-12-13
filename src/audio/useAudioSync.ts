@@ -9,7 +9,9 @@ import { useTurntableStore } from '../store/useTurntableStore';
  */
 export function useAudioSync(): void {
   useEffect(() => {
-    audioEngine.setVolume(useTurntableStore.getState().volume);
+    const initial = useTurntableStore.getState();
+    audioEngine.setVolume(initial.volume);
+    audioEngine.setEq(initial.eq);
     audioEngine.setOnTrackEnded(() => {
       useTurntableStore.getState().nextTrack();
     });
@@ -17,6 +19,7 @@ export function useAudioSync(): void {
     let rafId = 0;
     let lastFrameTime = performance.now();
     let lastHudPushTime = 0;
+    let focusAccumSec = 0;
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
@@ -24,6 +27,19 @@ export function useAudioSync(): void {
 
       // Update live FFT array at 60 FPS (read zero-copy inside TP_V1_Model useFrame)
       const bins = audioEngine.sampleSpectrum(dt);
+
+      // Accumulate wall-clock Focus Timer delta cleanly (dispatch every ~250ms for smooth countdown)
+      const current = useTurntableStore.getState();
+      if (current.focusRunning) {
+        focusAccumSec += dt;
+        if (focusAccumSec >= 0.25) {
+          const step = focusAccumSec;
+          focusAccumSec = 0;
+          current.tickFocusTimer(step);
+        }
+      } else {
+        focusAccumSec = 0;
+      }
 
       // Push updates to React HUD at ~20Hz for smooth CSS transitions without render spam
       if (now - lastHudPushTime >= 48) {

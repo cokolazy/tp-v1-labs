@@ -53,6 +53,8 @@ export function useKeyboardShortcuts(): void {
         store.setCameraPreset('TOP');
       } else if (e.key === '3') {
         store.setCameraPreset('STYLUS');
+      } else if (e.key === 'f' || e.key === 'F') {
+        store.toggleOledMode();
       } else if (e.key === 'r' || e.key === 'R') {
         store.toggleRpm();
       } else if (e.key === 'c' || e.key === 'C') {

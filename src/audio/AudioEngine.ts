@@ -2,6 +2,14 @@ import { foleyEngine } from './FoleyEngine';
 
 export type GenerativeTrackId = 'analog-horizon' | 'kyoto-concrete' | 'midnight-tape';
 
+export interface EqSettings {
+  low: number;
+  mid: number;
+  high: number;
+}
+
+export type EqBand = keyof EqSettings;
+
 const IDLE_SPECTRUM = [
   0.16, 0.34, 0.52, 0.28, 0.62, 0.42, 0.68, 0.32, 0.48, 0.56, 0.24, 0.46, 0.58, 0.36, 0.2, 0.38,
 ];
@@ -17,10 +25,15 @@ const IDLE_SPECTRUM = [
 class AudioEngine {
   private ctx: AudioContext | null = null;
   private warmthShelf: BiquadFilterNode | null = null;
+  private eqLow: BiquadFilterNode | null = null;
+  private eqMid: BiquadFilterNode | null = null;
+  private eqHigh: BiquadFilterNode | null = null;
   private analogLowpass: BiquadFilterNode | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private fftBytes: Uint8Array<ArrayBuffer> | null = null;
+
+  private eqValues: EqSettings = { low: 0, mid: 0, high: 0 };
 
   private activeSource: AudioBufferSourceNode | null = null;
   private sourceFadeGain: GainNode | null = null;
@@ -58,11 +71,28 @@ class AudioEngine {
       const ctx = new AudioCtxCtor();
       this.ctx = ctx;
 
-      // Analog warmth chain: gentle low-shelf presence + smooth high-end tape rolloff
+      // Analog warmth chain: RIAA low-shelf -> 3-Band Analog EQ -> smooth high-end rolloff
       this.warmthShelf = ctx.createBiquadFilter();
       this.warmthShelf.type = 'lowshelf';
       this.warmthShelf.frequency.value = 150;
       this.warmthShelf.gain.value = 3.0;
+
+      // 3-Band Analog Equalizer (LOW 120Hz, MID 1200Hz Q=1.0, HIGH 6500Hz)
+      this.eqLow = ctx.createBiquadFilter();
+      this.eqLow.type = 'lowshelf';
+      this.eqLow.frequency.value = 120;
+      this.eqLow.gain.value = this.eqValues.low;
+
+      this.eqMid = ctx.createBiquadFilter();
+      this.eqMid.type = 'peaking';
+      this.eqMid.frequency.value = 1200;
+      this.eqMid.Q.value = 1.0;
+      this.eqMid.gain.value = this.eqValues.mid;
+
+      this.eqHigh = ctx.createBiquadFilter();
+      this.eqHigh.type = 'highshelf';
+      this.eqHigh.frequency.value = 6500;
+      this.eqHigh.gain.value = this.eqValues.high;
 
       this.analogLowpass = ctx.createBiquadFilter();
       this.analogLowpass.type = 'lowpass';
@@ -77,7 +107,10 @@ class AudioEngine {
       this.analyser.smoothingTimeConstant = 0.76;
       this.fftBytes = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
 
-      this.warmthShelf.connect(this.analogLowpass);
+      this.warmthShelf.connect(this.eqLow);
+      this.eqLow.connect(this.eqMid);
+      this.eqMid.connect(this.eqHigh);
+      this.eqHigh.connect(this.analogLowpass);
       this.analogLowpass.connect(this.masterGain);
       this.masterGain.connect(this.analyser);
       this.analyser.connect(ctx.destination);
@@ -91,6 +124,32 @@ class AudioEngine {
     }
 
     return this.ctx;
+  }
+
+  /**
+   * Smoothly ramps a single 3-band EQ filter gain (-12 dB to +12 dB) with zero pops.
+   */
+  public setEqBand(band: EqBand, gainDb: number): void {
+    const clamped = Math.max(-12, Math.min(12, gainDb));
+    this.eqValues[band] = clamped;
+    if (!this.ctx) return;
+
+    const node =
+      band === 'low' ? this.eqLow : band === 'mid' ? this.eqMid : this.eqHigh;
+    if (!node) return;
+
+    const now = this.ctx.currentTime;
+    node.gain.cancelScheduledValues(now);
+    node.gain.setTargetAtTime(clamped, now, 0.025);
+  }
+
+  /**
+   * Applies all three EQ bands smoothly (used for persistence rehydration & FLAT reset).
+   */
+  public setEq(eq: EqSettings): void {
+    this.setEqBand('low', eq.low);
+    this.setEqBand('mid', eq.mid);
+    this.setEqBand('high', eq.high);
   }
 
   /**
@@ -697,11 +756,17 @@ class AudioEngine {
     foleyEngine.dispose();
 
     this.warmthShelf?.disconnect();
+    this.eqLow?.disconnect();
+    this.eqMid?.disconnect();
+    this.eqHigh?.disconnect();
     this.analogLowpass?.disconnect();
     this.masterGain?.disconnect();
     this.analyser?.disconnect();
 
     this.warmthShelf = null;
+    this.eqLow = null;
+    this.eqMid = null;
+    this.eqHigh = null;
     this.analogLowpass = null;
     this.masterGain = null;
     this.analyser = null;

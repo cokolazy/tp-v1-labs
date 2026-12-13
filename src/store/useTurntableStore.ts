@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { audioEngine, type GenerativeTrackId } from '../audio/AudioEngine';
+import {
+  audioEngine,
+  type EqBand,
+  type EqSettings,
+  type GenerativeTrackId,
+} from '../audio/AudioEngine';
 import { foleyEngine } from '../audio/FoleyEngine';
 
 export type ThemeMode = 'light' | 'dark';
@@ -9,6 +14,14 @@ export type DiscFinish = 'SILVER' | 'ORANGE' | 'CHARCOAL';
 export type CameraPreset = 'HERO' | 'TOP' | 'STYLUS';
 export type DeckPhase = 'STANDBY' | 'CUEING' | 'PLAYING' | 'RETURNING';
 export type KeycapId = 'PLAY' | 'STOP' | 'RECORD' | 'MODE' | 'SCAN' | 'FM' | 'CUE';
+export type OledMode = 'AUDIO' | 'FOCUS';
+export type FocusPhase = 'FOCUS' | 'BREAK';
+
+export type { EqBand, EqSettings };
+
+export const FOCUS_DURATION_SEC = 25 * 60;
+export const BREAK_DURATION_SEC = 5 * 60;
+export const DEFAULT_EQ: EqSettings = { low: 0, mid: 0, high: 0 };
 
 export interface TrackItem {
   id: string;
@@ -78,7 +91,9 @@ export interface TurntableState {
   rpm: RpmMode;
   crackleOn: boolean;
   volume: number;
+  eq: EqSettings;
   finish: DiscFinish;
+  isSwappingVinyl: boolean;
   cameraPreset: CameraPreset;
   cameraPresetTrigger: number;
   cameraAzimuth: number;
@@ -86,6 +101,13 @@ export interface TurntableState {
   isDraggingHardware: boolean;
   keyPressPulse: { key: KeycapId; seq: number } | null;
   oledPulse: { seq: number; label: string } | null;
+  oledMode: OledMode;
+  focusPhase: FocusPhase;
+  focusSessionCount: number;
+  focusTotalSec: number;
+  focusRemainingSec: number;
+  focusRunning: boolean;
+  autoStopOnFocusEnd: boolean;
   tracks: TrackItem[];
   activeTrackIdx: number;
   elapsedSec: number;
@@ -104,11 +126,22 @@ export interface TurntableState {
   toggleCrackle: () => void;
   setCrackle: (on: boolean) => void;
   setVolume: (volume: number) => void;
+  setEqBand: (band: EqBand, gainDb: number) => void;
+  resetEq: () => void;
   setFinish: (finish: DiscFinish) => void;
+  pauseForVinylSwap: () => void;
+  setSwappingVinyl: (swapping: boolean) => void;
   setCameraPreset: (preset: CameraPreset) => void;
   setCameraAngles: (azimuth: number, elevation: number) => void;
   setDraggingHardware: (dragging: boolean) => void;
   triggerKeyPulse: (key: KeycapId, foley?: 'heavy' | 'light' | 'none') => void;
+  setOledMode: (mode: OledMode) => void;
+  toggleOledMode: () => void;
+  setFocusPreset: (phase: FocusPhase) => void;
+  toggleFocusTimer: () => void;
+  resetFocusTimer: () => void;
+  toggleAutoStopOnFocusEnd: () => void;
+  tickFocusTimer: (deltaSec: number) => void;
   selectTrack: (idx: number) => void;
   prevTrack: () => void;
   nextTrack: () => void;
@@ -123,6 +156,13 @@ export interface TurntableState {
 
 export function formatTime(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+export function formatCountdown(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
@@ -145,7 +185,9 @@ export const useTurntableStore = create<TurntableState>()(
       rpm: 33,
       crackleOn: true,
       volume: 0.78,
+      eq: { ...DEFAULT_EQ },
       finish: 'SILVER',
+      isSwappingVinyl: false,
       cameraPreset: 'HERO',
       cameraPresetTrigger: 0,
       cameraAzimuth: 42,
@@ -153,6 +195,13 @@ export const useTurntableStore = create<TurntableState>()(
       isDraggingHardware: false,
       keyPressPulse: null,
       oledPulse: null,
+      oledMode: 'AUDIO',
+      focusPhase: 'FOCUS',
+      focusSessionCount: 1,
+      focusTotalSec: FOCUS_DURATION_SEC,
+      focusRemainingSec: FOCUS_DURATION_SEC,
+      focusRunning: false,
+      autoStopOnFocusEnd: true,
       tracks: ARCHIVE_TRACKS,
       activeTrackIdx: 0,
       elapsedSec: 0,
@@ -282,7 +331,29 @@ export const useTurntableStore = create<TurntableState>()(
         set({ volume: clamped });
       },
 
+      setEqBand: (band, gainDb) => {
+        const clamped = Math.round(Math.max(-12, Math.min(12, gainDb)) * 2) / 2;
+        audioEngine.setEqBand(band, clamped);
+        set((state) => ({
+          eq: {
+            ...state.eq,
+            [band]: clamped,
+          },
+        }));
+      },
+
+      resetEq: () => {
+        audioEngine.unlock();
+        foleyEngine.playKeycapClick('light');
+        audioEngine.setEq(DEFAULT_EQ);
+        set({
+          eq: { ...DEFAULT_EQ },
+          oledPulse: { seq: ++oledPulseCounter, label: 'EQ FLAT // 0.0 dB' },
+        });
+      },
+
       setFinish: (finish) => {
+        if (get().finish === finish) return;
         audioEngine.unlock();
         foleyEngine.playKeycapClick('light');
         set({
@@ -290,6 +361,25 @@ export const useTurntableStore = create<TurntableState>()(
           keyPressPulse: { key: 'MODE', seq: ++keyPulseCounter },
         });
       },
+
+      pauseForVinylSwap: () => {
+        const state = get();
+        if (state.stylusOnVinyl) {
+          foleyEngine.playStylusLift();
+        }
+        if (audioEngine.getIsPlaying()) {
+          audioEngine.pause();
+        }
+        foleyEngine.setCrackleState(state.crackleOn, false);
+        set({
+          stylusOnVinyl: false,
+          deckPhase: state.isPlaying ? 'CUEING' : 'STANDBY',
+          elapsedSec: audioEngine.getElapsedSec(),
+          isSwappingVinyl: true,
+        });
+      },
+
+      setSwappingVinyl: (isSwappingVinyl) => set({ isSwappingVinyl }),
 
       setCameraPreset: (cameraPreset) => {
         audioEngine.unlock();
@@ -321,6 +411,95 @@ export const useTurntableStore = create<TurntableState>()(
         set({
           keyPressPulse: { key, seq: ++keyPulseCounter },
         });
+      },
+
+      setOledMode: (oledMode) => {
+        if (get().oledMode === oledMode) return;
+        audioEngine.unlock();
+        foleyEngine.playKeycapClick('light');
+        set({ oledMode });
+      },
+
+      toggleOledMode: () => {
+        audioEngine.unlock();
+        foleyEngine.playKeycapClick('light');
+        set((state) => ({
+          oledMode: state.oledMode === 'AUDIO' ? 'FOCUS' : 'AUDIO',
+        }));
+      },
+
+      setFocusPreset: (phase) => {
+        audioEngine.unlock();
+        foleyEngine.playKeycapClick('light');
+        const total = phase === 'FOCUS' ? FOCUS_DURATION_SEC : BREAK_DURATION_SEC;
+        set({
+          focusPhase: phase,
+          focusTotalSec: total,
+          focusRemainingSec: total,
+          focusRunning: false,
+        });
+      },
+
+      toggleFocusTimer: () => {
+        audioEngine.unlock();
+        foleyEngine.playKeycapClick('heavy');
+        set((state) => ({
+          focusRunning: !state.focusRunning,
+        }));
+      },
+
+      resetFocusTimer: () => {
+        audioEngine.unlock();
+        foleyEngine.playKeycapClick('light');
+        set((state) => ({
+          focusRunning: false,
+          focusRemainingSec: state.focusTotalSec,
+        }));
+      },
+
+      toggleAutoStopOnFocusEnd: () => {
+        audioEngine.unlock();
+        const next = !get().autoStopOnFocusEnd;
+        foleyEngine.playToggleSnap(next);
+        set({ autoStopOnFocusEnd: next });
+      },
+
+      tickFocusTimer: (deltaSec) => {
+        const state = get();
+        if (!state.focusRunning) return;
+
+        const nextRemaining = state.focusRemainingSec - deltaSec;
+        if (nextRemaining > 0) {
+          set({ focusRemainingSec: nextRemaining });
+          return;
+        }
+
+        // Session completed: warm analog studio chime + OLED pulse + optional auto-stop
+        audioEngine.unlock();
+        foleyEngine.playFocusChime();
+
+        const completedFocus = state.focusPhase === 'FOCUS';
+        const nextPhase: FocusPhase = completedFocus ? 'BREAK' : 'FOCUS';
+        const nextTotal = nextPhase === 'FOCUS' ? FOCUS_DURATION_SEC : BREAK_DURATION_SEC;
+        const nextSession = completedFocus
+          ? state.focusSessionCount
+          : state.focusSessionCount + 1;
+
+        set({
+          focusRunning: false,
+          focusPhase: nextPhase,
+          focusTotalSec: nextTotal,
+          focusRemainingSec: nextTotal,
+          focusSessionCount: nextSession,
+          oledPulse: {
+            seq: ++oledPulseCounter,
+            label: completedFocus ? 'FOCUS COMPLETE' : 'BREAK COMPLETE',
+          },
+        });
+
+        if (completedFocus && state.autoStopOnFocusEnd && get().isPlaying) {
+          get().stop();
+        }
       },
 
       selectTrack: (idx) => {
@@ -417,7 +596,6 @@ export const useTurntableStore = create<TurntableState>()(
           oledPulse: { seq: ++oledPulseCounter, label: pulseLabel },
         });
 
-        // Decode every queued file asynchronously to populate real tabular durations
         addedTracks.forEach((track) => {
           if (!track.file) return;
           void audioEngine
@@ -431,7 +609,6 @@ export const useTurntableStore = create<TurntableState>()(
               }));
             })
             .catch(() => {
-              // If active track fails decode, drop gracefully to standby
               const curr = get();
               const active = curr.tracks[curr.activeTrackIdx];
               if (active && active.id === track.id) {
@@ -470,7 +647,6 @@ export const useTurntableStore = create<TurntableState>()(
             : null;
 
         if (removeIdx === state.activeTrackIdx) {
-          // Removed currently active local track: safely park deck & clamp active index
           const wasEngaged = state.stylusOnVinyl || state.isPlaying || state.deckPhase === 'CUEING';
           if (state.stylusOnVinyl) {
             foleyEngine.playStylusLift();
@@ -504,7 +680,7 @@ export const useTurntableStore = create<TurntableState>()(
 
       onStylusLanded: () => {
         const state = get();
-        if (!state.isPlaying || state.stylusOnVinyl) return;
+        if (!state.isPlaying || state.stylusOnVinyl || state.isSwappingVinyl) return;
 
         const activeTrack = state.tracks[state.activeTrackIdx] ?? state.tracks[0];
         set({
@@ -546,7 +722,9 @@ export const useTurntableStore = create<TurntableState>()(
         rpm: state.rpm,
         crackleOn: state.crackleOn,
         volume: state.volume,
+        eq: state.eq,
         cameraPreset: state.cameraPreset,
+        autoStopOnFocusEnd: state.autoStopOnFocusEnd,
       }),
       onRehydrateStorage: () => (rehydrated) => {
         if (!rehydrated) return;
@@ -555,6 +733,7 @@ export const useTurntableStore = create<TurntableState>()(
           rehydrated.setCameraAngles(angles.azimuth, angles.elevation);
         }
         audioEngine.setVolume(rehydrated.volume);
+        audioEngine.setEq(rehydrated.eq ?? DEFAULT_EQ);
         if (typeof document !== 'undefined') {
           document.documentElement.classList.toggle('dark', rehydrated.theme === 'dark');
         }

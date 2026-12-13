@@ -51,6 +51,15 @@ type ArmMotionState =
   | 'SWINGING_OUT'
   | 'SEATING';
 
+type SwapMotionStage =
+  | 'IDLE'
+  | 'WAIT_ARM_CLEAR'
+  | 'EJECT_LIFT'
+  | 'EJECT_SLIDE'
+  | 'INSERT_SLIDE'
+  | 'DROP_FALL'
+  | 'SETTLE_BOUNCE';
+
 const FINISH_CYCLE: DiscFinish[] = ['SILVER', 'ORANGE', 'CHARCOAL'];
 
 const FINISH_MATERIALS: Record<
@@ -144,6 +153,7 @@ export function TP_V1_Model() {
   const triggerKeyPulse = useTurntableStore((s) => s.triggerKeyPulse);
 
   const [hoveredControl, setHoveredControl] = useState<'none' | 'pointer' | 'fader'>('none');
+  const [displayedFinish, setDisplayedFinish] = useState<DiscFinish>(finish);
 
   useEffect(() => {
     if (hoveredControl === 'fader') {
@@ -164,7 +174,10 @@ export function TP_V1_Model() {
   const deckSilkscreen = useMemo(() => createDeckSilkscreenTexture(), []);
   const controlSilkscreen = useMemo(() => createControlSilkscreenTexture(), []);
   const oledController = useMemo(() => new OledDisplayController(512, 360), []);
-  const centerLabelTexture = useMemo(() => createCenterLabelTexture(finish), [finish]);
+  const centerLabelTexture = useMemo(
+    () => createCenterLabelTexture(displayedFinish),
+    [displayedFinish]
+  );
 
   const fastenerShared = useMemo<FastenerSharedResources>(
     () => ({
@@ -215,7 +228,9 @@ export function TP_V1_Model() {
   }, [centerLabelTexture]);
 
   // Animated mechanical refs
-  const platterRef = useRef<THREE.Group>(null);
+  const platterSkirtRef = useRef<THREE.Group>(null);
+  const vinylSwapRef = useRef<THREE.Group>(null);
+  const vinylSpinRef = useRef<THREE.Group>(null);
   const tonearmYawRef = useRef<THREE.Group>(null);
   const tonearmPitchRef = useRef<THREE.Group>(null);
   const rpmToggleRef = useRef<THREE.Group>(null);
@@ -225,6 +240,14 @@ export function TP_V1_Model() {
   const lastOledPulseSeqRef = useRef(0);
   const oledPulseStrengthRef = useRef(0);
   const oledPulseLabelRef = useRef('');
+
+  // Physical vinyl swap animation refs
+  const displayedFinishRef = useRef<DiscFinish>(finish);
+  const swapTargetFinishRef = useRef<DiscFinish>(finish);
+  const swapStageRef = useRef<SwapMotionStage>('IDLE');
+  const platterAngleRef = useRef(0);
+  const dropVelYRef = useRef(0);
+  const bounceTimeRef = useRef(0);
 
   // Keycap travel refs
   const keyRefs = useRef<Record<KeycapId, THREE.Group | null>>({
@@ -337,19 +360,126 @@ export function TP_V1_Model() {
     const state = useTurntableStore.getState();
 
     // ------------------------------------------------------------------
+    // 0. Physical Vinyl Swap Interlock (Safe Arm Lift -> Slide Out -> Drop Bounce)
+    // ------------------------------------------------------------------
+    if (state.finish !== swapTargetFinishRef.current) {
+      swapTargetFinishRef.current = state.finish;
+    }
+
+    if (
+      swapStageRef.current === 'IDLE' &&
+      swapTargetFinishRef.current !== displayedFinishRef.current
+    ) {
+      // Begin swap safely: pause audio/crackle & swing tonearm off platter if needed
+      state.pauseForVinylSwap();
+      const currentYaw = tonearmYawRef.current?.rotation.y ?? REST_YAW;
+      if (currentYaw < -0.15 || armStateRef.current !== 'REST') {
+        armStateRef.current = 'LIFTING_OUT';
+        swapStageRef.current = 'WAIT_ARM_CLEAR';
+      } else {
+        foleyEngine.playVinylSleeveSlide('out');
+        swapStageRef.current = 'EJECT_LIFT';
+      }
+    }
+
+    const isSwapping = swapStageRef.current !== 'IDLE';
+
+    // ------------------------------------------------------------------
     // 1. Platter Spin-Up / Coast-Down Inertia (33.33 vs 45.0 RPM)
     // ------------------------------------------------------------------
-    const targetRadPerSec = state.isPlaying
+    const shouldSpinPlatter = state.isPlaying && !isSwapping;
+    const targetRadPerSec = shouldSpinPlatter
       ? ((state.rpm === 33 ? 33.33 : 45.0) * Math.PI * 2) / 60
       : 0;
-    const inertiaRate = state.isPlaying ? 4.4 : 1.75; // Fast brushless torque up, heavy billet coast down
+    const inertiaRate = shouldSpinPlatter ? 4.4 : isSwapping ? 5.5 : 1.75;
     angularVelocityRef.current = THREE.MathUtils.lerp(
       angularVelocityRef.current,
       targetRadPerSec,
       1 - Math.exp(-inertiaRate * dt)
     );
-    if (platterRef.current && angularVelocityRef.current > 0.0004) {
-      platterRef.current.rotation.y -= angularVelocityRef.current * dt;
+    if (angularVelocityRef.current > 0.0004) {
+      platterAngleRef.current -= angularVelocityRef.current * dt;
+      if (platterSkirtRef.current) {
+        platterSkirtRef.current.rotation.y = platterAngleRef.current;
+      }
+      if (vinylSpinRef.current && !isSwapping) {
+        vinylSpinRef.current.rotation.y = platterAngleRef.current;
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // 1B. Vinyl Swap Translation, Tilt & Damped Settle Bounce
+    // ------------------------------------------------------------------
+    if (vinylSwapRef.current && isSwapping) {
+      const vPos = vinylSwapRef.current.position;
+      const vRot = vinylSwapRef.current.rotation;
+
+      switch (swapStageRef.current) {
+        case 'WAIT_ARM_CLEAR': {
+          const armYaw = tonearmYawRef.current?.rotation.y ?? REST_YAW;
+          if (armYaw > -0.15) {
+            foleyEngine.playVinylSleeveSlide('out');
+            swapStageRef.current = 'EJECT_LIFT';
+          }
+          break;
+        }
+        case 'EJECT_LIFT': {
+          vPos.y = THREE.MathUtils.lerp(vPos.y, PLATTER_POS[1] + 0.34, 1 - Math.exp(-14 * dt));
+          if (vPos.y >= PLATTER_POS[1] + 0.25) {
+            swapStageRef.current = 'EJECT_SLIDE';
+          }
+          break;
+        }
+        case 'EJECT_SLIDE': {
+          vPos.y = THREE.MathUtils.lerp(vPos.y, PLATTER_POS[1] + 0.34, 1 - Math.exp(-10 * dt));
+          vPos.x = THREE.MathUtils.lerp(vPos.x, PLATTER_POS[0] - 3.3, 1 - Math.exp(-9.5 * dt));
+          vRot.z = THREE.MathUtils.lerp(vRot.z, 0.14, 1 - Math.exp(-10 * dt));
+          if (vPos.x <= PLATTER_POS[0] - 2.95) {
+            displayedFinishRef.current = swapTargetFinishRef.current;
+            setDisplayedFinish(swapTargetFinishRef.current);
+            foleyEngine.playVinylSleeveSlide('in');
+            swapStageRef.current = 'INSERT_SLIDE';
+          }
+          break;
+        }
+        case 'INSERT_SLIDE': {
+          vPos.y = THREE.MathUtils.lerp(vPos.y, PLATTER_POS[1] + 0.34, 1 - Math.exp(-12 * dt));
+          vPos.x = THREE.MathUtils.lerp(vPos.x, PLATTER_POS[0], 1 - Math.exp(-10.5 * dt));
+          vRot.z = THREE.MathUtils.lerp(vRot.z, 0, 1 - Math.exp(-11 * dt));
+          if (Math.abs(vPos.x - PLATTER_POS[0]) <= 0.025) {
+            vPos.x = PLATTER_POS[0];
+            vRot.z = 0;
+            dropVelYRef.current = 0;
+            swapStageRef.current = 'DROP_FALL';
+          }
+          break;
+        }
+        case 'DROP_FALL': {
+          dropVelYRef.current -= 12.0 * dt;
+          vPos.y += dropVelYRef.current * dt;
+          if (vPos.y <= PLATTER_POS[1]) {
+            vPos.y = PLATTER_POS[1];
+            bounceTimeRef.current = 0;
+            foleyEngine.playPlatterThud();
+            swapStageRef.current = 'SETTLE_BOUNCE';
+          }
+          break;
+        }
+        case 'SETTLE_BOUNCE': {
+          bounceTimeRef.current += dt;
+          const t = bounceTimeRef.current;
+          if (t < 0.16) {
+            const offset = Math.abs(Math.sin(t * Math.PI * 12.5)) * 0.015 * Math.exp(-14 * t);
+            vPos.y = PLATTER_POS[1] + offset;
+          } else {
+            vPos.set(PLATTER_POS[0], PLATTER_POS[1], PLATTER_POS[2]);
+            vRot.set(0, 0, 0);
+            swapStageRef.current = 'IDLE';
+            state.setSwappingVinyl(false);
+          }
+          break;
+        }
+      }
     }
 
     // ------------------------------------------------------------------
@@ -364,7 +494,9 @@ export function TP_V1_Model() {
 
     if (state.cueNonce !== lastCueNonceRef.current) {
       lastCueNonceRef.current = state.cueNonce;
-      armStateRef.current = 'LIFTING_IN';
+      if (!isSwapping) {
+        armStateRef.current = 'LIFTING_IN';
+      }
     }
 
     const activeTrack = state.tracks[state.activeTrackIdx] ?? state.tracks[0];
@@ -383,14 +515,14 @@ export function TP_V1_Model() {
         case 'REST': {
           yaw = THREE.MathUtils.lerp(yaw, REST_YAW, 1 - Math.exp(-10 * dt));
           pitch = THREE.MathUtils.lerp(pitch, REST_PITCH, 1 - Math.exp(-10 * dt));
-          if (state.isPlaying) {
+          if (state.isPlaying && !isSwapping) {
             armStateRef.current = 'LIFTING_IN';
           }
           break;
         }
         case 'LIFTING_IN': {
-          if (!state.isPlaying) {
-            armStateRef.current = Math.abs(yaw - REST_YAW) < 0.08 ? 'SEATING' : 'PAUSED_HOVER';
+          if (!state.isPlaying || isSwapping) {
+            armStateRef.current = Math.abs(yaw - REST_YAW) < 0.08 ? 'SEATING' : 'LIFTING_OUT';
             break;
           }
           // Step 1: Lift strictly upward (more negative pitch) BEFORE swinging inward
@@ -401,8 +533,8 @@ export function TP_V1_Model() {
           break;
         }
         case 'SWINGING_IN': {
-          if (!state.isPlaying) {
-            armStateRef.current = 'PAUSED_HOVER';
+          if (!state.isPlaying || isSwapping) {
+            armStateRef.current = isSwapping ? 'LIFTING_OUT' : 'PAUSED_HOVER';
             break;
           }
           pitch = THREE.MathUtils.lerp(pitch, LIFT_PITCH, 1 - Math.exp(-12 * dt));
@@ -413,8 +545,8 @@ export function TP_V1_Model() {
           break;
         }
         case 'DROPPING': {
-          if (!state.isPlaying) {
-            armStateRef.current = 'PAUSED_HOVER';
+          if (!state.isPlaying || isSwapping) {
+            armStateRef.current = isSwapping ? 'LIFTING_OUT' : 'PAUSED_HOVER';
             break;
           }
           yaw = THREE.MathUtils.lerp(yaw, targetGrooveYaw, 1 - Math.exp(-10 * dt));
@@ -427,17 +559,20 @@ export function TP_V1_Model() {
           break;
         }
         case 'TRACKING': {
-          if (!state.isPlaying) {
-            armStateRef.current = 'PAUSED_HOVER';
+          if (!state.isPlaying || isSwapping) {
+            armStateRef.current = isSwapping ? 'LIFTING_OUT' : 'PAUSED_HOVER';
             break;
           }
-          const platterAngle = platterRef.current?.rotation.y ?? 0;
-          const grooveMicroBreath = Math.sin(platterAngle) * 0.0012;
+          const grooveMicroBreath = Math.sin(platterAngleRef.current) * 0.0012;
           yaw = THREE.MathUtils.lerp(yaw, targetGrooveYaw + grooveMicroBreath, 1 - Math.exp(-5 * dt));
           pitch = THREE.MathUtils.lerp(pitch, PLAY_PITCH, 1 - Math.exp(-14 * dt));
           break;
         }
         case 'PAUSED_HOVER': {
+          if (isSwapping) {
+            armStateRef.current = 'LIFTING_OUT';
+            break;
+          }
           pitch = THREE.MathUtils.lerp(pitch, PAUSE_HOVER_PITCH, 1 - Math.exp(-10 * dt));
           if (state.isPlaying) {
             armStateRef.current = 'DROPPING';
@@ -556,6 +691,7 @@ export function TP_V1_Model() {
     }
 
     oledController.update({
+      oledMode: state.oledMode,
       isPlaying: state.isPlaying,
       deckPhase: state.deckPhase,
       rpm: state.rpm,
@@ -565,6 +701,12 @@ export function TP_V1_Model() {
       volume: state.volume,
       crackleOn: state.crackleOn,
       spectrumBins: audioEngine.latestBins,
+      focusPhase: state.focusPhase,
+      focusSessionCount: state.focusSessionCount,
+      focusRemainingSec: state.focusRemainingSec,
+      focusTotalSec: state.focusTotalSec,
+      focusRunning: state.focusRunning,
+      autoStopOnFocusEnd: state.autoStopOnFocusEnd,
       pulseIntensity: oledPulseStrengthRef.current,
       pulseLabel: oledPulseLabelRef.current,
     });
@@ -628,7 +770,7 @@ export function TP_V1_Model() {
     },
   };
 
-  const finishSpec = FINISH_MATERIALS[finish];
+  const finishSpec = FINISH_MATERIALS[displayedFinish];
   const aluBaseColor = theme === 'dark' ? '#C5C8CD' : '#D5D7DA';
 
   const frontFasteners: [number, number, number][] = [
@@ -867,22 +1009,24 @@ export function TP_V1_Model() {
       </mesh>
 
       {/* ==================================================================== */}
-      {/* 5. VINYL PLATTER ASSEMBLY (Module A)                                 */}
+      {/* 5. VINYL PLATTER ASSEMBLY (Fixed Sub-Platter + Swappable Vinyl Disc) */}
       {/* ==================================================================== */}
       <mesh position={[-0.84, DECK_TOP_Y + 0.004, 0.04]} receiveShadow>
         <cylinderGeometry args={[1.29, 1.31, 0.012, 80]} />
         <meshStandardMaterial color="#141619" roughness={0.62} metalness={0.35} />
       </mesh>
 
-      <group
-        ref={platterRef}
-        position={PLATTER_POS}
-        onClick={handleControlClick(togglePlay)}
-        {...pointerHoverHandlers}
-      >
+      {/* Anchored Rotating Sub-Platter Skirt, Stroboscope Dots & Motor Spindle */}
+      <group ref={platterSkirtRef} position={PLATTER_POS}>
         <mesh position={[0, -0.025, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[1.235, 1.255, 0.052, 96]} />
           <meshStandardMaterial color="#23262B" metalness={0.82} roughness={0.34} />
+        </mesh>
+
+        {/* Matte Felt Slipmat revealed cleanly during physical vinyl swaps */}
+        <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <circleGeometry args={[1.2, 72]} />
+          <meshStandardMaterial color="#15171A" roughness={0.94} metalness={0.04} />
         </mesh>
 
         {stroboscopeDots.map((dot, idx) => (
@@ -892,55 +1036,66 @@ export function TP_V1_Model() {
           </mesh>
         ))}
 
-        <mesh position={[0, 0.012, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[1.215, 1.225, 0.028, 96]} />
-          <meshStandardMaterial
-            color={finishSpec.rimColor}
-            metalness={finishSpec.metalness * 0.8}
-            roughness={finishSpec.roughness}
-          />
-        </mesh>
-
-        <mesh position={[0, 0.0268, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <circleGeometry args={[1.214, 96]} />
-          <meshPhysicalMaterial
-            color={finishSpec.color}
-            metalness={finishSpec.metalness}
-            roughness={finishSpec.roughness}
-            roughnessMap={vinylTextures.roughnessMap}
-            bumpMap={vinylTextures.bumpMap}
-            bumpScale={finishSpec.bumpScale}
-            clearcoat={finishSpec.clearcoat}
-            clearcoatRoughness={finishSpec.clearcoatRoughness}
-            anisotropy={finishSpec.anisotropy}
-            anisotropyMap={vinylTextures.anisotropyMap}
-          />
-        </mesh>
-
-        <mesh position={[0, 0.0286, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[0.41, 64]} />
-          <meshStandardMaterial map={centerLabelTexture} roughness={0.55} metalness={0.08} />
-        </mesh>
-
-        <mesh position={[0, 0.056, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.135, 0.15, 0.056, 48]} />
-          <meshStandardMaterial
-            color="#C8CBD0"
-            metalness={0.92}
-            roughness={0.24}
-            bumpMap={aluTextures.bumpMap}
-            bumpScale={0.0015}
-          />
-        </mesh>
-        <mesh position={[0, 0.0845, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.095, 0.118, 48]} />
-          <meshStandardMaterial color="#FF4D1A" roughness={0.35} metalness={0.18} />
-        </mesh>
-
-        <mesh position={[0, 0.105, 0]} castShadow>
-          <cylinderGeometry args={[0.022, 0.028, 0.11, 24]} />
+        {/* Precision Stainless Steel Center Spindle */}
+        <mesh position={[0, 0.088, 0]} castShadow>
+          <cylinderGeometry args={[0.022, 0.028, 0.145, 24]} />
           <meshStandardMaterial color="#E6E8EB" metalness={0.98} roughness={0.12} />
         </mesh>
+      </group>
+
+      {/* Swappable Vinyl Disc, Center Label & Machined Record Clamp */}
+      <group
+        ref={vinylSwapRef}
+        position={PLATTER_POS}
+        onClick={handleControlClick(togglePlay)}
+        {...pointerHoverHandlers}
+      >
+        <group ref={vinylSpinRef}>
+          <mesh position={[0, 0.012, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[1.215, 1.225, 0.028, 96]} />
+            <meshStandardMaterial
+              color={finishSpec.rimColor}
+              metalness={finishSpec.metalness * 0.8}
+              roughness={finishSpec.roughness}
+            />
+          </mesh>
+
+          <mesh position={[0, 0.0268, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <circleGeometry args={[1.214, 96]} />
+            <meshPhysicalMaterial
+              color={finishSpec.color}
+              metalness={finishSpec.metalness}
+              roughness={finishSpec.roughness}
+              roughnessMap={vinylTextures.roughnessMap}
+              bumpMap={vinylTextures.bumpMap}
+              bumpScale={finishSpec.bumpScale}
+              clearcoat={finishSpec.clearcoat}
+              clearcoatRoughness={finishSpec.clearcoatRoughness}
+              anisotropy={finishSpec.anisotropy}
+              anisotropyMap={vinylTextures.anisotropyMap}
+            />
+          </mesh>
+
+          <mesh position={[0, 0.0286, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <circleGeometry args={[0.41, 64]} />
+            <meshStandardMaterial map={centerLabelTexture} roughness={0.55} metalness={0.08} />
+          </mesh>
+
+          <mesh position={[0, 0.056, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.135, 0.15, 0.056, 48]} />
+            <meshStandardMaterial
+              color="#C8CBD0"
+              metalness={0.92}
+              roughness={0.24}
+              bumpMap={aluTextures.bumpMap}
+              bumpScale={0.0015}
+            />
+          </mesh>
+          <mesh position={[0, 0.0845, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.095, 0.118, 48]} />
+            <meshStandardMaterial color="#FF4D1A" roughness={0.35} metalness={0.18} />
+          </mesh>
+        </group>
       </group>
 
       {/* Front-Left Safety Orange Rotary Cue/Power Cap */}

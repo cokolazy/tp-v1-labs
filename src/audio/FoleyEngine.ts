@@ -254,6 +254,130 @@ class FoleyEngine {
     osc.stop(now + 0.045);
   }
 
+  /**
+   * Synthesized matte paper-sleeve friction slide when swapping vinyl discs.
+   */
+  public playVinylSleeveSlide(direction: 'out' | 'in' = 'out'): void {
+    if (!this.ctx || !this.foleyBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.35;
+    if (direction === 'out') {
+      bp.frequency.setValueAtTime(1050, now);
+      bp.frequency.exponentialRampToValueAtTime(2150, now + 0.17);
+    } else {
+      bp.frequency.setValueAtTime(1950, now);
+      bp.frequency.exponentialRampToValueAtTime(920, now + 0.17);
+    }
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 4200;
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.001, now);
+    env.gain.linearRampToValueAtTime(0.22, now + 0.032);
+    env.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+
+    src.connect(bp);
+    bp.connect(lp);
+    lp.connect(env);
+    env.connect(this.foleyBus);
+    src.start(now, Math.random() * 0.2, 0.21);
+  }
+
+  /**
+   * Soft damped audiophile vinyl thud settling onto the machined platter mat.
+   */
+  public playPlatterThud(): void {
+    if (!this.ctx || !this.foleyBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    // Low damped platter body thump
+    const body = this.ctx.createOscillator();
+    body.type = 'sine';
+    body.frequency.setValueAtTime(96, now);
+    body.frequency.exponentialRampToValueAtTime(36, now + 0.09);
+
+    const bEnv = this.ctx.createGain();
+    bEnv.gain.setValueAtTime(0.001, now);
+    bEnv.gain.linearRampToValueAtTime(0.36, now + 0.006);
+    bEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+    body.connect(bEnv);
+    bEnv.connect(this.foleyBus);
+    body.start(now);
+    body.stop(now + 0.12);
+
+    // Subtle matte vinyl-on-platter surface tap
+    const tap = this.ctx.createBufferSource();
+    tap.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(640, now);
+    bp.Q.value = 1.2;
+
+    const tEnv = this.ctx.createGain();
+    tEnv.gain.setValueAtTime(0.001, now);
+    tEnv.gain.linearRampToValueAtTime(0.16, now + 0.004);
+    tEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+
+    tap.connect(bp);
+    bp.connect(tEnv);
+    tEnv.connect(this.foleyBus);
+    tap.start(now, Math.random() * 0.2, 0.035);
+  }
+
+  /**
+   * Warm analog studio harmonic chime on Focus / Break Pomodoro session completion.
+   */
+  public playFocusChime(): void {
+    if (!this.ctx || !this.foleyBus) return;
+    const now = this.ctx.currentTime;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2400, now);
+    lp.connect(this.foleyBus);
+
+    // Warm Fmaj7 studio bell arpeggio (F4, A4, C5, E5)
+    const tones = [349.23, 440.0, 523.25, 659.25];
+    tones.forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const t = now + idx * 0.11;
+      const osc = this.ctx.createOscillator();
+      const overtone = this.ctx.createOscillator();
+      osc.type = 'sine';
+      overtone.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      overtone.frequency.setValueAtTime(freq * 2, t);
+
+      const overGain = this.ctx.createGain();
+      overGain.gain.value = 0.16;
+
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.001, t);
+      env.gain.linearRampToValueAtTime(0.14, t + 0.018);
+      env.gain.exponentialRampToValueAtTime(0.0008, t + 1.65);
+
+      osc.connect(env);
+      overtone.connect(overGain);
+      overGain.connect(env);
+      env.connect(lp);
+
+      osc.start(t);
+      overtone.start(t);
+      osc.stop(t + 1.7);
+      overtone.stop(t + 1.7);
+    });
+  }
+
   public dispose(): void {
     try {
       this.crackleSource?.stop();

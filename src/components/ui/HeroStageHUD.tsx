@@ -1,12 +1,20 @@
 import type { ReactNode } from 'react';
 import {
+  formatCountdown,
   formatTime,
   useTurntableStore,
   type CameraPreset,
+  type FocusPhase,
+  type OledMode,
 } from '../../store/useTurntableStore';
 import { ScrambleText } from './ScrambleText';
 
 const CAMERA_PRESETS: CameraPreset[] = ['HERO', 'TOP', 'STYLUS'];
+const OLED_MODES: OledMode[] = ['AUDIO', 'FOCUS'];
+const FOCUS_PRESETS: { phase: FocusPhase; label: string }[] = [
+  { phase: 'FOCUS', label: '25:00 FOCUS' },
+  { phase: 'BREAK', label: '05:00 BREAK' },
+];
 
 interface HeroStageHUDProps {
   children?: ReactNode;
@@ -16,6 +24,7 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
   const deckPhase = useTurntableStore((s) => s.deckPhase);
   const rpm = useTurntableStore((s) => s.rpm);
   const finish = useTurntableStore((s) => s.finish);
+  const isSwappingVinyl = useTurntableStore((s) => s.isSwappingVinyl);
   const cameraPreset = useTurntableStore((s) => s.cameraPreset);
   const cameraAzimuth = useTurntableStore((s) => s.cameraAzimuth);
   const cameraElevation = useTurntableStore((s) => s.cameraElevation);
@@ -23,7 +32,21 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
   const activeTrackIdx = useTurntableStore((s) => s.activeTrackIdx);
   const elapsedSec = useTurntableStore((s) => s.elapsedSec);
   const spectrumBins = useTurntableStore((s) => s.spectrumBins);
+
+  const oledMode = useTurntableStore((s) => s.oledMode);
+  const focusPhase = useTurntableStore((s) => s.focusPhase);
+  const focusSessionCount = useTurntableStore((s) => s.focusSessionCount);
+  const focusTotalSec = useTurntableStore((s) => s.focusTotalSec);
+  const focusRemainingSec = useTurntableStore((s) => s.focusRemainingSec);
+  const focusRunning = useTurntableStore((s) => s.focusRunning);
+  const autoStopOnFocusEnd = useTurntableStore((s) => s.autoStopOnFocusEnd);
+
   const setCameraPreset = useTurntableStore((s) => s.setCameraPreset);
+  const setOledMode = useTurntableStore((s) => s.setOledMode);
+  const setFocusPreset = useTurntableStore((s) => s.setFocusPreset);
+  const toggleFocusTimer = useTurntableStore((s) => s.toggleFocusTimer);
+  const resetFocusTimer = useTurntableStore((s) => s.resetFocusTimer);
+  const toggleAutoStopOnFocusEnd = useTurntableStore((s) => s.toggleAutoStopOnFocusEnd);
 
   const activeTrack = tracks[activeTrackIdx] ?? tracks[0];
   const channelLabel =
@@ -31,8 +54,9 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
       ? 'LOCAL'
       : `CH-${String(activeTrackIdx + 1).padStart(2, '0')}`;
 
-  const oledStatusText =
-    deckPhase === 'PLAYING'
+  const oledStatusText = isSwappingVinyl
+    ? 'SWAPPING VINYL DISC'
+    : deckPhase === 'PLAYING'
       ? 'DSP ACTIVE // PLAYING'
       : deckPhase === 'CUEING'
         ? 'CUEING STYLUS // SPIN-UP'
@@ -40,14 +64,21 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
           ? 'ARM RETURN // BRAKING'
           : 'READY // STANDBY';
 
-  const platterStatusText =
-    deckPhase === 'PLAYING'
+  const platterStatusText = isSwappingVinyl
+    ? 'SWAPPING DISC'
+    : deckPhase === 'PLAYING'
       ? 'PLATTER LOCKED'
       : deckPhase === 'CUEING'
         ? 'PLATTER SPIN-UP'
         : deckPhase === 'RETURNING'
           ? 'PLATTER COAST'
           : 'DECK STANDBY';
+
+  const focusProgressPct =
+    focusTotalSec > 0
+      ? Math.min(100, Math.max(0, ((focusTotalSec - focusRemainingSec) / focusTotalSec) * 100))
+      : 0;
+  const sessionTag = `${focusPhase} // ${String(focusSessionCount).padStart(2, '0')}`;
 
   return (
     <section
@@ -149,14 +180,18 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
 
         {/* Bottom HUD Row */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-gutter-md lg:gap-gutter-lg mt-auto">
-          {/* Bottom-Left: Compact #121315 Dark OLED Now Playing Card */}
-          <article className="pointer-events-auto bg-obsidian text-on-obsidian border border-obsidian dark:border-dark-border p-gutter-md w-full sm:w-[348px] flex flex-col gap-gutter-sm">
-            <header className="flex items-center justify-between gap-gutter-sm">
+          {/* Bottom-Left: Compact #121315 Dark OLED Card (AUDIO <-> FOCUS Pomodoro Mode) */}
+          <article className="pointer-events-auto bg-obsidian text-on-obsidian border border-obsidian dark:border-dark-border p-gutter-md w-full sm:w-[360px] flex flex-col gap-gutter-sm">
+            {/* Top Mode Switcher Strip */}
+            <header className="flex items-center justify-between gap-gutter-xs border-b border-dark-border pb-gutter-xs">
               <div className="inline-flex items-center gap-gutter-xs min-w-0">
                 <span
                   id="oled-live-dot"
                   className={`w-2 h-2 bg-primary inline-block shrink-0 ${
-                    deckPhase === 'PLAYING' || deckPhase === 'CUEING' ? 'status-pulse' : ''
+                    (oledMode === 'AUDIO' && (deckPhase === 'PLAYING' || deckPhase === 'CUEING')) ||
+                    (oledMode === 'FOCUS' && focusRunning)
+                      ? 'status-pulse'
+                      : ''
                   }`}
                   aria-hidden="true"
                 />
@@ -164,47 +199,168 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
                   id="oled-status-label"
                   className="font-label text-label-sm uppercase text-primary truncate"
                 >
-                  <ScrambleText text={oledStatusText} trigger="change" durationMs={260} />
+                  <ScrambleText
+                    text={oledMode === 'FOCUS' ? sessionTag : oledStatusText}
+                    trigger="change"
+                    durationMs={240}
+                  />
                 </h2>
               </div>
-              <span
-                id="oled-timer"
-                className="font-label text-label-sm uppercase tabular-nums text-secondary shrink-0"
+
+              <div
+                className="inline-flex border border-dark-border divide-x divide-dark-border shrink-0"
+                role="group"
+                aria-label="OLED display mode"
               >
-                {formatTime(elapsedSec)} /{' '}
-                {activeTrack.durationSec > 0 ? formatTime(activeTrack.durationSec) : '--:--'}
-              </span>
+                {OLED_MODES.map((mode) => {
+                  const active = oledMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      id={`btn-oled-${mode.toLowerCase()}`}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setOledMode(mode)}
+                      className={`px-2 py-1 font-label text-[10px] tracking-[0.12em] uppercase transition-colors duration-switch-snap focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                        active
+                          ? 'bg-primary text-on-primary font-semibold'
+                          : 'bg-dark-surface-card text-secondary hover:text-on-obsidian'
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  );
+                })}
+              </div>
             </header>
 
-            {/* Orange Real-Time Audio Spectrum Visualizer */}
-            <div
-              id="spectrum-visualizer"
-              className="h-10 bg-dark-surface-card border border-dark-border px-gutter-xs flex items-end justify-between gap-1 py-1"
-              aria-hidden="true"
-            >
-              {spectrumBins.map((val, idx) => (
+            {oledMode === 'AUDIO' ? (
+              <>
+                {/* AUDIO MODE: 16-Bar FFT Spectrum + Track Meta */}
                 <div
-                  key={idx}
-                  className="w-full bg-primary transition-all duration-75"
-                  style={{ height: `${Math.max(12, Math.min(100, Math.round(val * 100)))}%` }}
-                />
-              ))}
-            </div>
+                  id="spectrum-visualizer"
+                  className="h-10 bg-dark-surface-card border border-dark-border px-gutter-xs flex items-end justify-between gap-1 py-1"
+                  aria-hidden="true"
+                >
+                  {spectrumBins.map((val, idx) => (
+                    <div
+                      key={idx}
+                      className="w-full bg-primary transition-all duration-75"
+                      style={{ height: `${Math.max(12, Math.min(100, Math.round(val * 100)))}%` }}
+                    />
+                  ))}
+                </div>
 
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <p
-                id="oled-track-title"
-                className="font-title text-title-sm text-on-obsidian truncate"
-              >
-                {activeTrack.title}
-              </p>
-              <p
-                id="oled-track-meta"
-                className="font-label text-label-sm uppercase text-secondary tabular-nums"
-              >
-                {activeTrack.bpm} BPM // {rpm} RPM // {channelLabel}
-              </p>
-            </div>
+                <div className="flex items-end justify-between gap-gutter-sm min-w-0">
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <p
+                      id="oled-track-title"
+                      className="font-title text-title-sm text-on-obsidian truncate"
+                    >
+                      {activeTrack.title}
+                    </p>
+                    <p
+                      id="oled-track-meta"
+                      className="font-label text-label-sm uppercase text-secondary tabular-nums"
+                    >
+                      {activeTrack.bpm} BPM // {rpm} RPM // {channelLabel}
+                    </p>
+                  </div>
+                  <span
+                    id="oled-timer"
+                    className="font-label text-label-sm uppercase tabular-nums text-secondary shrink-0"
+                  >
+                    {formatTime(elapsedSec)} /{' '}
+                    {activeTrack.durationSec > 0 ? formatTime(activeTrack.durationSec) : '--:--'}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* FOCUS MODE: Integrated Deep-Work Pomodoro OLED */}
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span
+                    id="focus-countdown"
+                    className="font-metric text-[34px] leading-[36px] tracking-[-0.02em] font-bold tabular-nums text-on-obsidian"
+                  >
+                    {formatCountdown(focusRemainingSec)}
+                  </span>
+
+                  <div
+                    className="inline-flex border border-dark-border divide-x divide-dark-border shrink-0"
+                    role="group"
+                    aria-label="Focus session preset"
+                  >
+                    {FOCUS_PRESETS.map((preset) => {
+                      const active = focusPhase === preset.phase;
+                      return (
+                        <button
+                          key={preset.phase}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setFocusPreset(preset.phase)}
+                          className={`min-h-[36px] px-2 font-label text-[10px] tracking-[0.08em] uppercase transition-colors duration-switch-snap focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                            active
+                              ? 'bg-dark-surface-muted text-primary'
+                              : 'bg-dark-surface-card text-secondary hover:text-on-obsidian'
+                          }`}
+                        >
+                          <span className="sm:hidden">{preset.phase === 'FOCUS' ? '25M' : '05M'}</span>
+                          <span className="hidden sm:inline">{preset.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Focus Progress Bar */}
+                <div className="w-full h-1.5 bg-dark-surface-card border border-dark-border overflow-hidden">
+                  <div
+                    className="h-full bg-primary transition-[width] duration-200 ease-out"
+                    style={{ width: `${focusProgressPct}%` }}
+                  />
+                </div>
+
+                {/* Pomodoro Controls + Auto-Stop Deck Toggle */}
+                <div className="flex items-center justify-between gap-gutter-xs">
+                  <div className="inline-flex items-center gap-gutter-xs">
+                    <button
+                      id="btn-focus-toggle"
+                      type="button"
+                      onClick={toggleFocusTimer}
+                      className={`min-h-[44px] px-3 border font-label text-label-sm uppercase transition-colors duration-switch-snap focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                        focusRunning
+                          ? 'bg-dark-surface-muted text-primary border-primary'
+                          : 'bg-primary text-on-primary border-primary hover:bg-on-obsidian hover:text-obsidian hover:border-on-obsidian'
+                      }`}
+                    >
+                      {focusRunning ? 'PAUSE' : 'START'}
+                    </button>
+                    <button
+                      id="btn-focus-reset"
+                      type="button"
+                      onClick={resetFocusTimer}
+                      className="min-h-[44px] px-2.5 bg-dark-surface-card text-secondary border border-dark-border font-label text-label-sm uppercase transition-colors duration-switch-snap hover:text-on-obsidian hover:border-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      RESET
+                    </button>
+                  </div>
+
+                  <button
+                    id="btn-focus-autostop"
+                    type="button"
+                    aria-pressed={autoStopOnFocusEnd}
+                    onClick={toggleAutoStopOnFocusEnd}
+                    className="min-h-[44px] px-2 bg-dark-surface-card border border-dark-border font-label text-[10px] tracking-[0.08em] uppercase inline-flex items-center gap-1.5 transition-colors duration-switch-snap hover:border-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <span className="text-secondary">AUTO-STOP</span>
+                    <span className={autoStopOnFocusEnd ? 'text-primary' : 'text-metadata'}>
+                      {autoStopOnFocusEnd ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                </div>
+              </>
+            )}
           </article>
 
           {/* Bottom-Right: Deck Status + Interaction & Keyboard Shortcut Hints */}
@@ -224,7 +380,7 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
                 [CLICK CHASSIS TO PLAY] · [DRAG TO ORBIT]
               </span>
               <span className="hidden sm:inline font-label text-[10px] tracking-[0.11em] uppercase text-metadata/80 dark:text-dark-on-surface-muted/80">
-                [SPACE] PLAY/STOP · [←/→] TRACK · [1-3] CAM · [R] RPM · [C] CRACKLE
+                [SPACE] PLAY/STOP · [←/→] TRACK · [1-3] CAM · [F] FOCUS · [R] RPM · [C] CRACKLE
               </span>
             </div>
           </div>

@@ -186,6 +186,7 @@ function GlbModelInstance({ url }: GlbModelInstanceProps) {
     }
 
     oledController.update({
+      oledMode: state.oledMode,
       isPlaying: state.isPlaying,
       deckPhase: state.deckPhase,
       rpm: state.rpm,
@@ -195,6 +196,12 @@ function GlbModelInstance({ url }: GlbModelInstanceProps) {
       volume: state.volume,
       crackleOn: state.crackleOn,
       spectrumBins: audioEngine.latestBins,
+      focusPhase: state.focusPhase,
+      focusSessionCount: state.focusSessionCount,
+      focusRemainingSec: state.focusRemainingSec,
+      focusTotalSec: state.focusTotalSec,
+      focusRunning: state.focusRunning,
+      autoStopOnFocusEnd: state.autoStopOnFocusEnd,
       pulseIntensity: pulseStrengthRef.current,
       pulseLabel: pulseLabelRef.current,
     });
