@@ -10,6 +10,7 @@ import {
 import { audioEngine } from '../../audio/AudioEngine';
 import { foleyEngine } from '../../audio/FoleyEngine';
 import {
+  CHASSIS_PBR_PRESETS,
   createAluminumTextures,
   createCenterLabelTexture,
   createControlSilkscreenTexture,
@@ -60,7 +61,7 @@ type SwapMotionStage =
   | 'DROP_FALL'
   | 'SETTLE_BOUNCE';
 
-const FINISH_CYCLE: DiscFinish[] = ['SILVER', 'ORANGE', 'CHARCOAL'];
+const FINISH_CYCLE: DiscFinish[] = ['SILVER', 'ORANGE', 'CHARCOAL', 'CLEAR', 'SPLATTER'];
 
 const FINISH_MATERIALS: Record<
   DiscFinish,
@@ -73,6 +74,8 @@ const FINISH_MATERIALS: Record<
     anisotropy: number;
     bumpScale: number;
     rimColor: string;
+    transmission?: number;
+    opacity?: number;
   }
 > = {
   SILVER: {
@@ -104,6 +107,28 @@ const FINISH_MATERIALS: Record<
     anisotropy: 0.78,
     bumpScale: 0.011,
     rimColor: '#0E1012',
+  },
+  CLEAR: {
+    color: '#F2F5F8',
+    metalness: 0.04,
+    roughness: 0.14,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    anisotropy: 0.55,
+    bumpScale: 0.007,
+    rimColor: '#DCE2E8',
+    transmission: 0.84,
+    opacity: 0.9,
+  },
+  SPLATTER: {
+    color: '#EAE9E4',
+    metalness: 0.1,
+    roughness: 0.24,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.1,
+    anisotropy: 0.72,
+    bumpScale: 0.009,
+    rimColor: '#FF4D1A',
   },
 };
 
@@ -139,6 +164,7 @@ export function TP_V1_Model() {
   const crackleOn = useTurntableStore((s) => s.crackleOn);
   const volume = useTurntableStore((s) => s.volume);
   const finish = useTurntableStore((s) => s.finish);
+  const chassisColor = useTurntableStore((s) => s.chassisColor);
   const theme = useTurntableStore((s) => s.theme);
 
   const togglePlay = useTurntableStore((s) => s.togglePlay);
@@ -171,8 +197,11 @@ export function TP_V1_Model() {
   // Procedural PBR texture sets & shared fastener resources (StrictMode-safe cleanup)
   const aluTextures = useMemo(() => createAluminumTextures(), []);
   const vinylTextures = useMemo(() => createVinylGrooveTextures(), []);
-  const deckSilkscreen = useMemo(() => createDeckSilkscreenTexture(), []);
-  const controlSilkscreen = useMemo(() => createControlSilkscreenTexture(), []);
+  const deckSilkscreen = useMemo(() => createDeckSilkscreenTexture(chassisColor), [chassisColor]);
+  const controlSilkscreen = useMemo(
+    () => createControlSilkscreenTexture(chassisColor),
+    [chassisColor]
+  );
   const oledController = useMemo(() => new OledDisplayController(512, 360), []);
   const centerLabelTexture = useMemo(
     () => createCenterLabelTexture(displayedFinish),
@@ -203,22 +232,27 @@ export function TP_V1_Model() {
     vinylTextures.bumpMap.needsUpdate = true;
     vinylTextures.roughnessMap.needsUpdate = true;
     vinylTextures.anisotropyMap.needsUpdate = true;
-    deckSilkscreen.needsUpdate = true;
-    controlSilkscreen.needsUpdate = true;
     oledController.forceRefresh();
 
     return () => {
       aluTextures.dispose();
       vinylTextures.dispose();
-      deckSilkscreen.dispose();
-      controlSilkscreen.dispose();
       oledController.dispose();
       fastenerShared.socketGeo.dispose();
       fastenerShared.headGeo.dispose();
       fastenerShared.socketMat.dispose();
       fastenerShared.headMat.dispose();
     };
-  }, [aluTextures, vinylTextures, deckSilkscreen, controlSilkscreen, oledController, fastenerShared]);
+  }, [aluTextures, vinylTextures, oledController, fastenerShared]);
+
+  useEffect(() => {
+    deckSilkscreen.needsUpdate = true;
+    controlSilkscreen.needsUpdate = true;
+    return () => {
+      deckSilkscreen.dispose();
+      controlSilkscreen.dispose();
+    };
+  }, [deckSilkscreen, controlSilkscreen]);
 
   useEffect(() => {
     centerLabelTexture.needsUpdate = true;
@@ -771,7 +805,11 @@ export function TP_V1_Model() {
   };
 
   const finishSpec = FINISH_MATERIALS[displayedFinish];
-  const aluBaseColor = theme === 'dark' ? '#C5C8CD' : '#D5D7DA';
+  const chassisPbr = CHASSIS_PBR_PRESETS[chassisColor];
+  const aluBaseColor = chassisPbr.chassisColor;
+  const aluMetalness = chassisPbr.chassisMetalness;
+  const aluRoughness = chassisPbr.chassisRoughness;
+  const trimAccentColor = chassisPbr.trimColor;
 
   const frontFasteners: [number, number, number][] = [
     [-2.14, 0.38, 1.602],
@@ -848,7 +886,12 @@ export function TP_V1_Model() {
         castShadow
         receiveShadow
       >
-        <meshStandardMaterial color="#FF4D1A" roughness={0.34} metalness={0.22} />
+        <meshStandardMaterial
+          color={trimAccentColor}
+          roughness={chassisPbr.trimRoughness}
+          metalness={chassisPbr.trimMetalness}
+          envMapIntensity={chassisPbr.trimEnvMapIntensity}
+        />
       </RoundedBox>
       <RoundedBox
         args={[1.24, 0.066, 3.14]}
@@ -858,7 +901,12 @@ export function TP_V1_Model() {
         castShadow
         receiveShadow
       >
-        <meshStandardMaterial color="#FF4D1A" roughness={0.34} metalness={0.22} />
+        <meshStandardMaterial
+          color={trimAccentColor}
+          roughness={chassisPbr.trimRoughness}
+          metalness={chassisPbr.trimMetalness}
+          envMapIntensity={chassisPbr.trimEnvMapIntensity}
+        />
       </RoundedBox>
 
       {/* ==================================================================== */}
@@ -874,11 +922,12 @@ export function TP_V1_Model() {
       >
         <meshStandardMaterial
           color={aluBaseColor}
-          metalness={0.86}
-          roughness={1.0}
+          metalness={aluMetalness}
+          roughness={aluRoughness}
+          envMapIntensity={chassisPbr.chassisEnvMapIntensity}
           roughnessMap={aluTextures.roughnessMap}
           bumpMap={aluTextures.bumpMap}
-          bumpScale={0.0025}
+          bumpScale={chassisPbr.bumpScale}
         />
       </RoundedBox>
 
@@ -904,15 +953,16 @@ export function TP_V1_Model() {
       >
         <meshStandardMaterial
           color={aluBaseColor}
-          metalness={0.86}
-          roughness={1.0}
+          metalness={aluMetalness}
+          roughness={aluRoughness}
+          envMapIntensity={chassisPbr.chassisEnvMapIntensity}
           roughnessMap={aluTextures.roughnessMap}
           bumpMap={aluTextures.bumpMap}
-          bumpScale={0.0025}
+          bumpScale={chassisPbr.bumpScale}
         />
       </RoundedBox>
 
-      {/* Safety Orange (#FF4D1A) Right Edge Trim Bumper Rail */}
+      {/* Safety Orange (#FF4D1A) / Obsidian Right Edge Trim Bumper Rail */}
       <RoundedBox
         args={[0.088, 0.325, 3.04]}
         radius={0.032}
@@ -921,7 +971,12 @@ export function TP_V1_Model() {
         castShadow
         receiveShadow
       >
-        <meshStandardMaterial color="#FF4D1A" roughness={0.32} metalness={0.24} />
+        <meshStandardMaterial
+          color={trimAccentColor}
+          roughness={chassisPbr.trimRoughness}
+          metalness={chassisPbr.trimMetalness}
+          envMapIntensity={chassisPbr.trimEnvMapIntensity}
+        />
       </RoundedBox>
 
       {/* Right Side Recessed I/O Bay & Cooling Louvers */}

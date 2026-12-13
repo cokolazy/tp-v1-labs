@@ -10,12 +10,12 @@ export function PostEffects() {
     <EffectComposer multisampling={0} enableNormalPass={false}>
       <N8AO
         halfRes
-        aoSamples={8}
+        aoSamples={12}
         denoiseSamples={4}
         aoRadius={0.32}
-        distanceFalloff={0.85}
-        intensity={isDark ? 2.0 : 1.3}
-        color={isDark ? '#050608' : '#1B1D20'}
+        distanceFalloff={0.8}
+        intensity={isDark ? 2.1 : 1.6}
+        color={isDark ? '#040507' : '#181A1E'}
       />
       <Bloom
         mipmapBlur

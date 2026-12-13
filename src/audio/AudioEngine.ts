@@ -1,6 +1,7 @@
 import { foleyEngine } from './FoleyEngine';
 
 export type GenerativeTrackId = 'analog-horizon' | 'kyoto-concrete' | 'midnight-tape';
+export type DockedModuleMode = 'NONE' | 'TP_P1_TUBE' | 'TP_S1_MONITOR';
 
 export interface EqSettings {
   low: number;
@@ -28,12 +29,20 @@ class AudioEngine {
   private eqLow: BiquadFilterNode | null = null;
   private eqMid: BiquadFilterNode | null = null;
   private eqHigh: BiquadFilterNode | null = null;
+  private moduleDryGain: GainNode | null = null;
+  private tubeShaper: WaveShaperNode | null = null;
+  private tubeWarmth: BiquadFilterNode | null = null;
+  private tubeWetGain: GainNode | null = null;
+  private monitorHp: BiquadFilterNode | null = null;
+  private monitorPresence: BiquadFilterNode | null = null;
+  private monitorWetGain: GainNode | null = null;
   private analogLowpass: BiquadFilterNode | null = null;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private fftBytes: Uint8Array<ArrayBuffer> | null = null;
 
   private eqValues: EqSettings = { low: 0, mid: 0, high: 0 };
+  private activeModuleMode: DockedModuleMode = 'NONE';
 
   private activeSource: AudioBufferSourceNode | null = null;
   private sourceFadeGain: GainNode | null = null;
@@ -49,6 +58,8 @@ class AudioEngine {
   private trackOffsetSec = 0;
   private lastClockTime = 0;
   private totalDurationSec = 252;
+  private lastScrubReseekMs = 0;
+  private activeBuffer: AudioBuffer | null = null;
 
   private generativeCache = new Map<string, AudioBuffer>();
   private localCache = new Map<string, AudioBuffer>();
@@ -94,6 +105,46 @@ class AudioEngine {
       this.eqHigh.frequency.value = 6500;
       this.eqHigh.gain.value = this.eqValues.high;
 
+      // Parallel Magnetic Side Module DSP bus (click-free transparent bypass <-> TP-P1 Tube <-> TP-S1 Monitor)
+      this.moduleDryGain = ctx.createGain();
+      this.moduleDryGain.gain.value = this.activeModuleMode === 'NONE' ? 1.0 : 0.0;
+
+      // TP-P1 Tube Preamp: warm asymmetric 2nd-order soft-clipping WaveShaper + +1.5 dB @ 250 Hz
+      this.tubeShaper = ctx.createWaveShaper();
+      this.tubeShaper.oversample = '4x';
+      const curveLen = 1024;
+      const curve = new Float32Array(curveLen);
+      for (let i = 0; i < curveLen; i++) {
+        const x = (i / (curveLen - 1)) * 2 - 1;
+        // Subtle asymmetric even-harmonic tube saturation normalized for unity headroom
+        curve[i] = Math.tanh(1.55 * x + 0.16 * x * x) / Math.tanh(1.71);
+      }
+      this.tubeShaper.curve = curve;
+
+      this.tubeWarmth = ctx.createBiquadFilter();
+      this.tubeWarmth.type = 'peaking';
+      this.tubeWarmth.frequency.value = 250;
+      this.tubeWarmth.Q.value = 0.85;
+      this.tubeWarmth.gain.value = 1.5;
+
+      this.tubeWetGain = ctx.createGain();
+      this.tubeWetGain.gain.value = this.activeModuleMode === 'TP_P1_TUBE' ? 1.0 : 0.0;
+
+      // TP-S1 Studio Monitor: tight 85 Hz nearfield HPF + crisp 3.2 kHz presence lift
+      this.monitorHp = ctx.createBiquadFilter();
+      this.monitorHp.type = 'highpass';
+      this.monitorHp.frequency.value = 85;
+      this.monitorHp.Q.value = 0.72;
+
+      this.monitorPresence = ctx.createBiquadFilter();
+      this.monitorPresence.type = 'peaking';
+      this.monitorPresence.frequency.value = 3200;
+      this.monitorPresence.Q.value = 1.1;
+      this.monitorPresence.gain.value = 2.6;
+
+      this.monitorWetGain = ctx.createGain();
+      this.monitorWetGain.gain.value = this.activeModuleMode === 'TP_S1_MONITOR' ? 1.0 : 0.0;
+
       this.analogLowpass = ctx.createBiquadFilter();
       this.analogLowpass.type = 'lowpass';
       this.analogLowpass.frequency.value = 13800;
@@ -110,7 +161,21 @@ class AudioEngine {
       this.warmthShelf.connect(this.eqLow);
       this.eqLow.connect(this.eqMid);
       this.eqMid.connect(this.eqHigh);
-      this.eqHigh.connect(this.analogLowpass);
+
+      // Route eqHigh in parallel to Dry Bypass, TP-P1 Tube Preamp, and TP-S1 Nearfield Monitor
+      this.eqHigh.connect(this.moduleDryGain);
+      this.moduleDryGain.connect(this.analogLowpass);
+
+      this.eqHigh.connect(this.tubeShaper);
+      this.tubeShaper.connect(this.tubeWarmth);
+      this.tubeWarmth.connect(this.tubeWetGain);
+      this.tubeWetGain.connect(this.analogLowpass);
+
+      this.eqHigh.connect(this.monitorHp);
+      this.monitorHp.connect(this.monitorPresence);
+      this.monitorPresence.connect(this.monitorWetGain);
+      this.monitorWetGain.connect(this.analogLowpass);
+
       this.analogLowpass.connect(this.masterGain);
       this.masterGain.connect(this.analyser);
       this.analyser.connect(ctx.destination);
@@ -150,6 +215,51 @@ class AudioEngine {
     this.setEqBand('low', eq.low);
     this.setEqBand('mid', eq.mid);
     this.setEqBand('high', eq.high);
+  }
+
+  /**
+   * Smoothly crossfades the docked magnetic side module DSP stage with zero clicks:
+   * - NONE: clean transparent dry bypass
+   * - TP_P1_TUBE: warm 2nd-order WaveShaper tube saturation + 250Hz low-mid warmth
+   * - TP_S1_MONITOR: nearfield 85Hz high-pass + 3.2kHz presence boost
+   */
+  public setDockedModule(mode: DockedModuleMode): void {
+    this.activeModuleMode = mode;
+    if (!this.ctx || !this.moduleDryGain || !this.tubeWetGain || !this.monitorWetGain) return;
+
+    const now = this.ctx.currentTime;
+    const tc = 0.035;
+
+    this.moduleDryGain.gain.cancelScheduledValues(now);
+    this.tubeWetGain.gain.cancelScheduledValues(now);
+    this.monitorWetGain.gain.cancelScheduledValues(now);
+
+    this.moduleDryGain.gain.setTargetAtTime(mode === 'NONE' ? 1.0 : 0.0, now, tc);
+    this.tubeWetGain.gain.setTargetAtTime(mode === 'TP_P1_TUBE' ? 1.0 : 0.0, now, tc);
+    this.monitorWetGain.gain.setTargetAtTime(mode === 'TP_S1_MONITOR' ? 1.0 : 0.0, now, tc);
+  }
+
+  /**
+   * Returns normalized low-frequency energy (0..1) from live FFT for TP-S1 woofer excursion.
+   */
+  public getBassEnergy(): number {
+    if (!this.isPlayingAudio) return 0;
+    return (
+      this.latestBins[0] * 0.4 +
+      this.latestBins[1] * 0.32 +
+      this.latestBins[2] * 0.18 +
+      this.latestBins[3] * 0.1
+    );
+  }
+
+  /**
+   * Returns normalized overall audio energy (0..1) for TP-P1 vacuum tube filament glow pulse.
+   */
+  public getLevelEnergy(): number {
+    if (!this.isPlayingAudio) return 0;
+    let sum = 0;
+    for (let i = 0; i < 16; i++) sum += this.latestBins[i];
+    return sum / 16;
   }
 
   /**
@@ -239,18 +349,30 @@ class AudioEngine {
 
     this.activeTrackId = options.trackId;
     this.activeSourceType = options.source;
+    this.activeBuffer = buffer;
     this.totalDurationSec =
       options.source === 'local' ? buffer.duration : Math.max(options.durationSec, buffer.duration);
     this.trackOffsetSec = Math.max(0, options.offsetSec);
     this.playbackRate = options.rpm === 45 ? 1.35 : 1.0;
 
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    // Archive generative loops continuously until durationSec; local tracks play full file then auto-advance
-    src.loop = options.source === 'archive';
-    src.playbackRate.setValueAtTime(this.playbackRate, ctx.currentTime);
+    this.spawnBufferSource(buffer, this.trackOffsetSec, this.playbackRate, sessionId, 0.045);
+  }
 
-    if (options.source === 'local') {
+  private spawnBufferSource(
+    buffer: AudioBuffer,
+    offsetSec: number,
+    rate: number,
+    sessionId: number,
+    fadeInSec: number
+  ): void {
+    if (!this.ctx || !this.warmthShelf) return;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = this.activeSourceType === 'archive';
+    src.playbackRate.setValueAtTime(rate, this.ctx.currentTime);
+
+    if (this.activeSourceType === 'local') {
       src.onended = () => {
         if (
           this.isPlayingAudio &&
@@ -265,24 +387,114 @@ class AudioEngine {
       };
     }
 
-    const fade = ctx.createGain();
-    const now = ctx.currentTime;
+    const fade = this.ctx.createGain();
+    const now = this.ctx.currentTime;
     fade.gain.setValueAtTime(0.001, now);
-    fade.gain.linearRampToValueAtTime(1.0, now + 0.045);
+    fade.gain.linearRampToValueAtTime(1.0, now + fadeInSec);
 
     src.connect(fade);
     fade.connect(this.warmthShelf);
 
     const bufferOffset =
-      options.source === 'archive' && buffer.duration > 0
-        ? this.trackOffsetSec % buffer.duration
-        : Math.min(this.trackOffsetSec, Math.max(0, buffer.duration - 0.05));
+      this.activeSourceType === 'archive' && buffer.duration > 0
+        ? ((offsetSec % buffer.duration) + buffer.duration) % buffer.duration
+        : Math.min(Math.max(0, offsetSec), Math.max(0, buffer.duration - 0.05));
     src.start(now, bufferOffset);
 
     this.activeSource = src;
     this.sourceFadeGain = fade;
     this.lastClockTime = now;
     this.isPlayingAudio = true;
+  }
+
+  /**
+   * Immediately seeks playback to an exact timestamp (used by Manual Needle Drop & Scrubbing).
+   */
+  public seekTo(targetSec: number, rpm?: 33 | 45): void {
+    const maxSec = this.totalDurationSec > 0 ? Math.max(0, this.totalDurationSec - 0.08) : 0;
+    const clamped = Math.max(0, Math.min(maxSec, targetSec));
+    this.trackOffsetSec = clamped;
+
+    if (!this.isPlayingAudio || !this.ctx || !this.activeBuffer) {
+      return;
+    }
+
+    const rate = rpm ? (rpm === 45 ? 1.35 : 1.0) : this.playbackRate;
+    this.playbackRate = rate;
+    const sessionId = ++this.playSessionId;
+    this.stopSourceNode(true);
+    this.spawnBufferSource(this.activeBuffer, clamped, rate, sessionId, 0.018);
+  }
+
+  /**
+   * Modulates momentary playbackRate and track playhead from direct platter scrubbing.
+   */
+  public applyScrubVelocity(angularVelRadPerSec: number, rpm: 33 | 45, deltaSecOffset: number): number {
+    const nominalOmega = ((rpm === 33 ? 33.33 : 45.0) * Math.PI * 2) / 60;
+    const nominalRate = rpm === 45 ? 1.35 : 1.0;
+
+    // Advance or rewind tracked playhead cleanly within track bounds
+    const maxSec = this.totalDurationSec > 0 ? Math.max(0, this.totalDurationSec - 0.08) : 0;
+    const nextSec = Math.max(0, Math.min(maxSec, this.trackOffsetSec + deltaSecOffset));
+    this.trackOffsetSec = nextSec;
+    if (this.ctx) {
+      this.lastClockTime = this.ctx.currentTime;
+    }
+
+    if (this.isPlayingAudio && this.ctx && this.activeSource) {
+      const now = this.ctx.currentTime;
+      const ratio = angularVelRadPerSec / nominalOmega;
+
+      if (ratio >= 0.08) {
+        const targetRate = Math.max(0.18, Math.min(2.4, nominalRate * ratio));
+        this.playbackRate = targetRate;
+        this.activeSource.playbackRate.cancelScheduledValues(now);
+        this.activeSource.playbackRate.setTargetAtTime(targetRate, now, 0.025);
+        if (this.sourceFadeGain) {
+          this.sourceFadeGain.gain.setTargetAtTime(1.0, now, 0.02);
+        }
+      } else {
+        // Stalled or reverse scrub: slow pitch smoothly and periodically re-anchor buffer playhead
+        const slowRate = Math.max(0.15, Math.min(1.6, nominalRate * Math.max(0.15, Math.abs(ratio) * 0.7)));
+        this.playbackRate = slowRate;
+        this.activeSource.playbackRate.cancelScheduledValues(now);
+        this.activeSource.playbackRate.setTargetAtTime(slowRate, now, 0.02);
+        if (this.sourceFadeGain) {
+          this.sourceFadeGain.gain.setTargetAtTime(ratio < -0.05 ? 0.55 : 0.25, now, 0.025);
+        }
+
+        const nowMs = performance.now();
+        if (Math.abs(deltaSecOffset) > 0.02 && nowMs - this.lastScrubReseekMs > 110 && this.activeBuffer) {
+          this.lastScrubReseekMs = nowMs;
+          const sessionId = ++this.playSessionId;
+          this.stopSourceNode(false);
+          this.spawnBufferSource(this.activeBuffer, nextSec, slowRate, sessionId, 0.012);
+        }
+      }
+    }
+
+    return nextSec;
+  }
+
+  /**
+   * Smoothly recovers direct-drive nominal RPM playbackRate after releasing platter scrub.
+   */
+  public releaseScrub(rpm: 33 | 45): void {
+    const nominalRate = rpm === 45 ? 1.35 : 1.0;
+    this.playbackRate = nominalRate;
+
+    if (!this.isPlayingAudio || !this.ctx) return;
+
+    if (this.activeBuffer) {
+      // Re-sync playhead cleanly to exact scrubbed timestamp with soft recovery ramp
+      const sessionId = ++this.playSessionId;
+      this.stopSourceNode(true);
+      this.spawnBufferSource(this.activeBuffer, this.trackOffsetSec, Math.max(0.55, nominalRate * 0.72), sessionId, 0.02);
+      if (this.activeSource) {
+        const now = this.ctx.currentTime;
+        this.activeSource.playbackRate.setTargetAtTime(nominalRate, now, 0.085);
+      }
+    }
   }
 
   public pause(): void {
@@ -759,6 +971,13 @@ class AudioEngine {
     this.eqLow?.disconnect();
     this.eqMid?.disconnect();
     this.eqHigh?.disconnect();
+    this.moduleDryGain?.disconnect();
+    this.tubeShaper?.disconnect();
+    this.tubeWarmth?.disconnect();
+    this.tubeWetGain?.disconnect();
+    this.monitorHp?.disconnect();
+    this.monitorPresence?.disconnect();
+    this.monitorWetGain?.disconnect();
     this.analogLowpass?.disconnect();
     this.masterGain?.disconnect();
     this.analyser?.disconnect();
@@ -767,6 +986,13 @@ class AudioEngine {
     this.eqLow = null;
     this.eqMid = null;
     this.eqHigh = null;
+    this.moduleDryGain = null;
+    this.tubeShaper = null;
+    this.tubeWarmth = null;
+    this.tubeWetGain = null;
+    this.monitorHp = null;
+    this.monitorPresence = null;
+    this.monitorWetGain = null;
     this.analogLowpass = null;
     this.masterGain = null;
     this.analyser = null;

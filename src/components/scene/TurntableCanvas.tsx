@@ -7,6 +7,8 @@ import { useTurntableStore, type CameraPreset } from '../../store/useTurntableSt
 import { StudioLighting } from './StudioLighting';
 import { PostEffects } from './PostEffects';
 import { GlbTurntableAdapter } from './GlbTurntableAdapter';
+import { ModularAccessories } from './ModularAccessories';
+import { registerStageSnapshotCapture } from '../../utils/PressingCardExporter';
 
 interface CameraPresetPose {
   azimuthDeg: number;
@@ -60,12 +62,14 @@ function CameraRig() {
   const cameraPreset = useTurntableStore((s) => s.cameraPreset);
   const cameraPresetTrigger = useTurntableStore((s) => s.cameraPresetTrigger);
   const exploded = useTurntableStore((s) => s.exploded);
+  const activeModule = useTurntableStore((s) => s.activeModule);
   const isDraggingHardware = useTurntableStore((s) => s.isDraggingHardware);
   const setCameraAngles = useTurntableStore((s) => s.setCameraAngles);
 
   const isLerpingRef = useRef(false);
   const prevTriggerRef = useRef(cameraPresetTrigger);
   const prevExplodedRef = useRef(exploded);
+  const prevModuleRef = useRef(activeModule);
   const goalPosRef = useRef(new THREE.Vector3());
   const goalTargetRef = useRef(new THREE.Vector3(0.05, 0.26, 0.04));
   const offsetVecRef = useRef(new THREE.Vector3());
@@ -74,30 +78,50 @@ function CameraRig() {
   const isPortraitMobile = size.width < 640;
   const distanceScale = isPortraitMobile ? 1.52 : size.width < 1024 ? 1.16 : 1.0;
 
-  const computeEffectivePose = (preset: CameraPreset, isExploded: boolean): CameraPresetPose => {
+  const computeEffectivePose = (
+    preset: CameraPreset,
+    isExploded: boolean,
+    hasSideModule: boolean
+  ): CameraPresetPose => {
     const base = PRESET_POSES[preset];
-    if (!isExploded) return base;
+    // Center combined turntable + docked module (x: -2.30..+3.68, center=+0.69) with +17% pull-back
+    const modOffsetX = hasSideModule ? (preset === 'STYLUS' ? 0.16 : 0.72) : 0;
+    const modDistMult = hasSideModule ? (preset === 'STYLUS' ? 1.06 : 1.17) : 1.0;
+
+    if (!isExploded) {
+      return {
+        azimuthDeg: base.azimuthDeg,
+        elevationDeg: base.elevationDeg,
+        distance: base.distance * modDistMult,
+        target: [base.target[0] + modOffsetX, base.target[1], base.target[2]],
+      };
+    }
+
     // Pull back and elevate target cleanly so the full 7-layer exploded stack fits inside 100vh
     if (preset === 'TOP') {
       return {
         azimuthDeg: 28,
         elevationDeg: 38,
-        distance: base.distance * 1.24,
-        target: [0.0, 0.56, 0.04],
+        distance: base.distance * 1.24 * modDistMult,
+        target: [modOffsetX, 0.56, 0.04],
       };
     }
     return {
       azimuthDeg: preset === 'STYLUS' ? 48 : base.azimuthDeg,
       elevationDeg: Math.min(28, base.elevationDeg + 4),
-      distance: preset === 'STYLUS' ? 6.6 : base.distance * 1.26,
-      target: [base.target[0], base.target[1] + 0.34, base.target[2]],
+      distance: (preset === 'STYLUS' ? 6.6 : base.distance * 1.26) * modDistMult,
+      target: [base.target[0] + modOffsetX, base.target[1] + 0.34, base.target[2]],
     };
   };
 
   // Set initial pose immediately on mount and cleanly adapt if viewport crosses mobile/desktop breakpoint
   useEffect(() => {
     const state = useTurntableStore.getState();
-    const pose = computeEffectivePose(state.cameraPreset, state.exploded);
+    const pose = computeEffectivePose(
+      state.cameraPreset,
+      state.exploded,
+      state.activeModule !== 'NONE'
+    );
     computeSphericalPosition(pose, distanceScale, goalPosRef.current);
     goalTargetRef.current.set(
       pose.target[0],
@@ -111,16 +135,18 @@ function CameraRig() {
     }
   }, [camera, distanceScale, isPortraitMobile]);
 
-  // Smoothly lerp camera whenever preset changes OR Exploded View is toggled
+  // Smoothly lerp camera whenever preset changes, Exploded View toggles, or a side module docks
   useEffect(() => {
     const triggerChanged = cameraPresetTrigger !== prevTriggerRef.current;
     const explodedChanged = exploded !== prevExplodedRef.current;
+    const moduleChanged = activeModule !== prevModuleRef.current;
     prevTriggerRef.current = cameraPresetTrigger;
     prevExplodedRef.current = exploded;
+    prevModuleRef.current = activeModule;
 
-    if (!triggerChanged && !explodedChanged) return;
+    if (!triggerChanged && !explodedChanged && !moduleChanged) return;
 
-    const pose = computeEffectivePose(cameraPreset, exploded);
+    const pose = computeEffectivePose(cameraPreset, exploded, activeModule !== 'NONE');
     computeSphericalPosition(pose, distanceScale, goalPosRef.current);
     goalTargetRef.current.set(
       pose.target[0],
@@ -128,7 +154,7 @@ function CameraRig() {
       pose.target[2]
     );
     isLerpingRef.current = true;
-  }, [cameraPreset, cameraPresetTrigger, exploded, distanceScale, isPortraitMobile]);
+  }, [cameraPreset, cameraPresetTrigger, exploded, activeModule, distanceScale, isPortraitMobile]);
 
   useFrame((_, rawDelta) => {
     const controls = controlsRef.current;
@@ -189,6 +215,23 @@ function CameraRig() {
   );
 }
 
+function StageSnapshotBridge() {
+  const { gl, scene, camera } = useThree();
+
+  useEffect(() => {
+    registerStageSnapshotCapture(() => {
+      gl.setRenderTarget(null);
+      gl.render(scene, camera);
+      return gl.domElement.toDataURL('image/png');
+    });
+    return () => {
+      registerStageSnapshotCapture(null);
+    };
+  }, [gl, scene, camera]);
+
+  return null;
+}
+
 function SceneReadySignal() {
   const markSceneReady = useTurntableStore((s) => s.markSceneReady);
   const frameCountRef = useRef(0);
@@ -234,8 +277,10 @@ export function TurntableCanvas() {
         <Suspense fallback={null}>
           <StudioLighting />
           <GlbTurntableAdapter />
+          <ModularAccessories />
           <CameraRig />
           <PostEffects />
+          <StageSnapshotBridge />
           <SceneReadySignal />
         </Suspense>
       </Canvas>

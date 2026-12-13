@@ -11,6 +11,7 @@ class FoleyEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private crackleEnabled = true;
   private vinylActive = false;
+  private lastScratchMs = 0;
 
   /**
    * Attaches FoleyEngine to the shared AudioContext and optional master destination.
@@ -332,6 +333,167 @@ class FoleyEngine {
     bp.connect(tEnv);
     tEnv.connect(this.foleyBus);
     tap.start(now, Math.random() * 0.2, 0.035);
+  }
+
+  /**
+   * Metallic neodymium snap when magnetically docking or detaching a side module (TP-P1 / TP-S1).
+   */
+  public playMagneticSnap(attaching = true): void {
+    if (!this.ctx || !this.foleyBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    // Layer 1: High-velocity magnetic pull click
+    const click = this.ctx.createOscillator();
+    click.type = 'sine';
+    click.frequency.setValueAtTime(attaching ? 2600 : 1950, now);
+    click.frequency.exponentialRampToValueAtTime(attaching ? 780 : 540, now + 0.022);
+
+    const cEnv = this.ctx.createGain();
+    cEnv.gain.setValueAtTime(0.001, now);
+    cEnv.gain.linearRampToValueAtTime(0.28, now + 0.0015);
+    cEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+
+    click.connect(cEnv);
+    cEnv.connect(this.foleyBus);
+    click.start(now);
+    click.stop(now + 0.032);
+
+    // Layer 2: Solid 6061 aluminum chassis coupling thump (delayed 16ms on attach for 2-stage snap)
+    const thumpT = attaching ? now + 0.016 : now;
+    const body = this.ctx.createOscillator();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(attaching ? 195 : 145, thumpT);
+    body.frequency.exponentialRampToValueAtTime(58, thumpT + 0.065);
+
+    const bEnv = this.ctx.createGain();
+    bEnv.gain.setValueAtTime(0.001, thumpT);
+    bEnv.gain.linearRampToValueAtTime(attaching ? 0.34 : 0.22, thumpT + 0.003);
+    bEnv.gain.exponentialRampToValueAtTime(0.001, thumpT + 0.075);
+
+    body.connect(bEnv);
+    bEnv.connect(this.foleyBus);
+    body.start(thumpT);
+    body.stop(thumpT + 0.082);
+
+    // Layer 3: Crisp pogo-pin metallic transient
+    const pin = this.ctx.createBufferSource();
+    pin.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(attaching ? 4600 : 3400, thumpT);
+    bp.Q.value = 3.6;
+
+    const pEnv = this.ctx.createGain();
+    pEnv.gain.setValueAtTime(0.001, thumpT);
+    pEnv.gain.linearRampToValueAtTime(0.24, thumpT + 0.001);
+    pEnv.gain.exponentialRampToValueAtTime(0.001, thumpT + 0.014);
+
+    pin.connect(bp);
+    bp.connect(pEnv);
+    pEnv.connect(this.foleyBus);
+    pin.start(thumpT, Math.random() * 0.2, 0.02);
+  }
+
+  /**
+   * Soft damped acrylic friction hinge glide & settle when opening/closing the dust cover.
+   */
+  public playHingeCreak(opening = true): void {
+    if (!this.ctx || !this.foleyBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    // Layer 1: Damped hydraulic hinge glide noise
+    const glide = this.ctx.createBufferSource();
+    glide.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 2.4;
+    if (opening) {
+      bp.frequency.setValueAtTime(480, now);
+      bp.frequency.exponentialRampToValueAtTime(1250, now + 0.24);
+    } else {
+      bp.frequency.setValueAtTime(1180, now);
+      bp.frequency.exponentialRampToValueAtTime(420, now + 0.22);
+    }
+
+    const gEnv = this.ctx.createGain();
+    gEnv.gain.setValueAtTime(0.001, now);
+    gEnv.gain.linearRampToValueAtTime(0.11, now + 0.04);
+    gEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+    glide.connect(bp);
+    bp.connect(gEnv);
+    gEnv.connect(this.foleyBus);
+    glide.start(now, Math.random() * 0.15, 0.28);
+
+    // Layer 2: Soft rubber bumper settle tap on close (or detent click on open)
+    const settleT = now + (opening ? 0.19 : 0.21);
+    const tap = this.ctx.createOscillator();
+    tap.type = 'sine';
+    tap.frequency.setValueAtTime(opening ? 320 : 128, settleT);
+    tap.frequency.exponentialRampToValueAtTime(opening ? 180 : 54, settleT + 0.045);
+
+    const tEnv = this.ctx.createGain();
+    tEnv.gain.setValueAtTime(0.001, settleT);
+    tEnv.gain.linearRampToValueAtTime(opening ? 0.08 : 0.18, settleT + 0.004);
+    tEnv.gain.exponentialRampToValueAtTime(0.001, settleT + 0.055);
+
+    tap.connect(tEnv);
+    tEnv.connect(this.foleyBus);
+    tap.start(settleT);
+    tap.stop(settleT + 0.06);
+  }
+
+  /**
+   * Subtle tactile vinyl scratch friction SFX while manually scrubbing the platter.
+   * Throttled so dragging feels continuous and authentic without audio clipping.
+   */
+  public playVinylScratch(intensity: number, pitchFactor = 1.0): void {
+    if (!this.ctx || !this.foleyBus || !this.noiseBuffer) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastScratchMs < 42) return;
+    this.lastScratchMs = nowMs;
+
+    const clampedInt = Math.max(0.05, Math.min(1.0, intensity));
+    const clampedPitch = Math.max(0.45, Math.min(2.4, pitchFactor));
+    const now = this.ctx.currentTime;
+
+    // Layer 1: Needle-in-groove vinyl friction burst
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1100 * clampedPitch, now);
+    bp.frequency.exponentialRampToValueAtTime(1900 * clampedPitch, now + 0.048);
+    bp.Q.value = 2.6;
+
+    const nEnv = this.ctx.createGain();
+    nEnv.gain.setValueAtTime(0.001, now);
+    nEnv.gain.linearRampToValueAtTime(0.16 * clampedInt, now + 0.008);
+    nEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+    src.connect(bp);
+    bp.connect(nEnv);
+    nEnv.connect(this.foleyBus);
+    src.start(now, Math.random() * 0.25, 0.062);
+
+    // Layer 2: Soft resonant groove pitch chirp
+    const chirp = this.ctx.createOscillator();
+    chirp.type = 'triangle';
+    chirp.frequency.setValueAtTime(290 * clampedPitch, now);
+    chirp.frequency.exponentialRampToValueAtTime(460 * clampedPitch, now + 0.04);
+
+    const cEnv = this.ctx.createGain();
+    cEnv.gain.setValueAtTime(0.001, now);
+    cEnv.gain.linearRampToValueAtTime(0.042 * clampedInt, now + 0.006);
+    cEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.046);
+
+    chirp.connect(cEnv);
+    cEnv.connect(this.foleyBus);
+    chirp.start(now);
+    chirp.stop(now + 0.05);
   }
 
   /**

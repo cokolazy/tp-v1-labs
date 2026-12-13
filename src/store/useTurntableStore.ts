@@ -2,15 +2,19 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
   audioEngine,
+  type DockedModuleMode,
   type EqBand,
   type EqSettings,
   type GenerativeTrackId,
 } from '../audio/AudioEngine';
 import { foleyEngine } from '../audio/FoleyEngine';
+import { parseId3Tags } from '../audio/id3Parser';
 
 export type ThemeMode = 'light' | 'dark';
 export type RpmMode = 33 | 45;
-export type DiscFinish = 'SILVER' | 'ORANGE' | 'CHARCOAL';
+export type DiscFinish = 'SILVER' | 'ORANGE' | 'CHARCOAL' | 'CLEAR' | 'SPLATTER';
+export type ChassisColor = 'SILVER' | 'OBSIDIAN' | 'ORANGE';
+export type ActiveModule = DockedModuleMode;
 export type CameraPreset = 'HERO' | 'TOP' | 'STYLUS';
 export type DeckPhase = 'STANDBY' | 'CUEING' | 'PLAYING' | 'RETURNING';
 export type KeycapId = 'PLAY' | 'STOP' | 'RECORD' | 'MODE' | 'SCAN' | 'FM' | 'CUE';
@@ -26,6 +30,7 @@ export const DEFAULT_EQ: EqSettings = { low: 0, mid: 0, high: 0 };
 export interface TrackItem {
   id: string;
   title: string;
+  artist?: string;
   bpm: number;
   rpm: RpmMode;
   durationSec: number;
@@ -33,12 +38,14 @@ export interface TrackItem {
   source: 'archive' | 'local';
   file?: File;
   objectUrl?: string;
+  coverArtUrl?: string;
 }
 
 export const ARCHIVE_TRACKS: TrackItem[] = [
   {
     id: 'track-01',
     title: 'Analog Horizon',
+    artist: 'TP-V1 LABS // SIDE A',
     bpm: 92,
     rpm: 33,
     durationSec: 252,
@@ -48,6 +55,7 @@ export const ARCHIVE_TRACKS: TrackItem[] = [
   {
     id: 'track-02',
     title: 'Kyoto Concrete',
+    artist: 'K. SATO // LAB-09',
     bpm: 116,
     rpm: 45,
     durationSec: 228,
@@ -57,6 +65,7 @@ export const ARCHIVE_TRACKS: TrackItem[] = [
   {
     id: 'track-03',
     title: 'Midnight Tape',
+    artist: 'ZURICH TAPE COLLECTIVE',
     bpm: 84,
     rpm: 33,
     durationSec: 306,
@@ -79,6 +88,7 @@ const AUDIO_FILE_RE = /\.(mp3|wav|ogg|m4a|flac)$/i;
 
 let keyPulseCounter = 0;
 let oledPulseCounter = 0;
+let exportToastCounter = 0;
 
 export interface TurntableState {
   sceneReady: boolean;
@@ -94,6 +104,10 @@ export interface TurntableState {
   eq: EqSettings;
   finish: DiscFinish;
   isSwappingVinyl: boolean;
+  chassisColor: ChassisColor;
+  dustCoverInstalled: boolean;
+  dustCoverOpen: boolean;
+  activeModule: ActiveModule;
   cameraPreset: CameraPreset;
   cameraPresetTrigger: number;
   cameraAzimuth: number;
@@ -101,6 +115,7 @@ export interface TurntableState {
   isDraggingHardware: boolean;
   exploded: boolean;
   filmModalOpen: boolean;
+  exportToast: { seq: number; label: string } | null;
   keyPressPulse: { key: KeycapId; seq: number } | null;
   oledPulse: { seq: number; label: string } | null;
   oledMode: OledMode;
@@ -131,6 +146,12 @@ export interface TurntableState {
   setEqBand: (band: EqBand, gainDb: number) => void;
   resetEq: () => void;
   setFinish: (finish: DiscFinish) => void;
+  setChassisColor: (color: ChassisColor) => void;
+  setDustCoverInstalled: (installed: boolean) => void;
+  toggleDustCoverInstalled: () => void;
+  setDustCoverOpen: (open: boolean) => void;
+  toggleDustCoverOpen: () => void;
+  setActiveModule: (mod: ActiveModule) => void;
   pauseForVinylSwap: () => void;
   setSwappingVinyl: (swapping: boolean) => void;
   setCameraPreset: (preset: CameraPreset) => void;
@@ -140,6 +161,8 @@ export interface TurntableState {
   setExploded: (val: boolean) => void;
   openFilmModal: () => void;
   closeFilmModal: () => void;
+  triggerExportToast: (label: string) => void;
+  seekToProgress: (progress01: number, withFoley?: boolean) => void;
   triggerKeyPulse: (key: KeycapId, foley?: 'heavy' | 'light' | 'none') => void;
   setOledMode: (mode: OledMode) => void;
   toggleOledMode: () => void;
@@ -194,6 +217,10 @@ export const useTurntableStore = create<TurntableState>()(
       eq: { ...DEFAULT_EQ },
       finish: 'SILVER',
       isSwappingVinyl: false,
+      chassisColor: 'SILVER',
+      dustCoverInstalled: false,
+      dustCoverOpen: false,
+      activeModule: 'NONE',
       cameraPreset: 'HERO',
       cameraPresetTrigger: 0,
       cameraAzimuth: 42,
@@ -201,6 +228,7 @@ export const useTurntableStore = create<TurntableState>()(
       isDraggingHardware: false,
       exploded: false,
       filmModalOpen: false,
+      exportToast: null,
       keyPressPulse: null,
       oledPulse: null,
       oledMode: 'AUDIO',
@@ -374,6 +402,77 @@ export const useTurntableStore = create<TurntableState>()(
         });
       },
 
+      setChassisColor: (chassisColor) => {
+        if (get().chassisColor === chassisColor) return;
+        audioEngine.unlock();
+        foleyEngine.playKeycapClick('light');
+        set({
+          chassisColor,
+          oledPulse: { seq: ++oledPulseCounter, label: `CHASSIS // ${chassisColor}` },
+        });
+      },
+
+      setDustCoverInstalled: (dustCoverInstalled) => {
+        const state = get();
+        if (state.dustCoverInstalled === dustCoverInstalled) return;
+        audioEngine.unlock();
+        foleyEngine.playHingeCreak(dustCoverInstalled);
+        set({
+          dustCoverInstalled,
+          dustCoverOpen: dustCoverInstalled ? state.exploded : false,
+          oledPulse: {
+            seq: ++oledPulseCounter,
+            label: dustCoverInstalled ? 'ACRYLIC HOOD // MOUNTED' : 'ACRYLIC HOOD // REMOVED',
+          },
+        });
+      },
+
+      toggleDustCoverInstalled: () => {
+        get().setDustCoverInstalled(!get().dustCoverInstalled);
+      },
+
+      setDustCoverOpen: (dustCoverOpen) => {
+        const state = get();
+        if (!state.dustCoverInstalled && !dustCoverOpen) return;
+        audioEngine.unlock();
+        foleyEngine.playHingeCreak(dustCoverOpen);
+        set({
+          dustCoverInstalled: true,
+          dustCoverOpen,
+          oledPulse: {
+            seq: ++oledPulseCounter,
+            label: dustCoverOpen ? 'DUST COVER // OPEN 58°' : 'DUST COVER // CLOSED',
+          },
+        });
+      },
+
+      toggleDustCoverOpen: () => {
+        const state = get();
+        if (!state.dustCoverInstalled) {
+          state.setDustCoverOpen(true);
+          return;
+        }
+        state.setDustCoverOpen(!state.dustCoverOpen);
+      },
+
+      setActiveModule: (activeModule) => {
+        const prev = get().activeModule;
+        if (prev === activeModule) return;
+        audioEngine.unlock();
+        foleyEngine.playMagneticSnap(activeModule !== 'NONE');
+        audioEngine.setDockedModule(activeModule);
+        const label =
+          activeModule === 'TP_P1_TUBE'
+            ? 'TP-P1 TUBE // DOCKED'
+            : activeModule === 'TP_S1_MONITOR'
+              ? 'TP-S1 MONITOR // DOCKED'
+              : 'SIDE DOCK // BYPASS';
+        set({
+          activeModule,
+          oledPulse: { seq: ++oledPulseCounter, label },
+        });
+      },
+
       pauseForVinylSwap: () => {
         const state = get();
         if (state.stylusOnVinyl) {
@@ -437,6 +536,7 @@ export const useTurntableStore = create<TurntableState>()(
           foleyEngine.setCrackleState(state.crackleOn, false);
           set({
             exploded: true,
+            dustCoverOpen: state.dustCoverInstalled ? true : state.dustCoverOpen,
             isPlaying: false,
             stylusOnVinyl: false,
             deckPhase: needsPark ? 'RETURNING' : 'STANDBY',
@@ -468,6 +568,39 @@ export const useTurntableStore = create<TurntableState>()(
         audioEngine.unlock();
         foleyEngine.playKeycapClick('light');
         set({ filmModalOpen: false });
+      },
+
+      triggerExportToast: (label) => {
+        set({
+          exportToast: { seq: ++exportToastCounter, label },
+          oledPulse: { seq: ++oledPulseCounter, label },
+        });
+      },
+
+      seekToProgress: (progress01, withFoley = true) => {
+        const state = get();
+        const activeTrack = state.tracks[state.activeTrackIdx] ?? state.tracks[0];
+        if (!activeTrack || activeTrack.durationSec <= 0) return;
+        const clamped = Math.max(0, Math.min(0.995, progress01));
+        const targetSec = clamped * activeTrack.durationSec;
+
+        audioEngine.unlock();
+        if (withFoley) {
+          foleyEngine.playStylusLift();
+          window.setTimeout(() => foleyEngine.playStylusDrop(), 85);
+        }
+
+        if (audioEngine.getIsPlaying()) {
+          audioEngine.seekTo(targetSec, state.rpm);
+        }
+
+        set({
+          elapsedSec: targetSec,
+          oledPulse: {
+            seq: ++oledPulseCounter,
+            label: `NEEDLE DROP // ${formatTime(targetSec)}`,
+          },
+        });
       },
 
       triggerKeyPulse: (key, foley = 'light') => {
@@ -665,6 +798,24 @@ export const useTurntableStore = create<TurntableState>()(
 
         addedTracks.forEach((track) => {
           if (!track.file) return;
+          void parseId3Tags(track.file).then((meta) => {
+            if (!meta.title && !meta.artist && !meta.coverArtUrl) return;
+            set((curr) => ({
+              tracks: curr.tracks.map((t) =>
+                t.id === track.id
+                  ? {
+                      ...t,
+                      title: meta.title || t.title,
+                      artist: meta.artist || t.artist,
+                      coverArtUrl: meta.coverArtUrl || t.coverArtUrl,
+                    }
+                  : t
+              ),
+              oledPulse: meta.coverArtUrl
+                ? { seq: ++oledPulseCounter, label: 'ID3 ART PRESSED' }
+                : curr.oledPulse,
+            }));
+          });
           void audioEngine
             .decodeLocalFile(track.id, track.file)
             .then((durationSec) => {
@@ -702,6 +853,9 @@ export const useTurntableStore = create<TurntableState>()(
         const removed = state.tracks[removeIdx];
         if (removed.objectUrl) {
           URL.revokeObjectURL(removed.objectUrl);
+        }
+        if (removed.coverArtUrl) {
+          URL.revokeObjectURL(removed.coverArtUrl);
         }
         audioEngine.releaseLocalTrack(trackId);
 
@@ -786,6 +940,10 @@ export const useTurntableStore = create<TurntableState>()(
       partialize: (state) => ({
         theme: state.theme,
         finish: state.finish,
+        chassisColor: state.chassisColor,
+        dustCoverInstalled: state.dustCoverInstalled,
+        dustCoverOpen: state.dustCoverOpen,
+        activeModule: state.activeModule,
         rpm: state.rpm,
         crackleOn: state.crackleOn,
         volume: state.volume,
@@ -801,6 +959,7 @@ export const useTurntableStore = create<TurntableState>()(
         }
         audioEngine.setVolume(rehydrated.volume);
         audioEngine.setEq(rehydrated.eq ?? DEFAULT_EQ);
+        audioEngine.setDockedModule(rehydrated.activeModule ?? 'NONE');
         if (typeof document !== 'undefined') {
           document.documentElement.classList.toggle('dark', rehydrated.theme === 'dark');
         }

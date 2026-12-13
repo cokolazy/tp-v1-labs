@@ -5,8 +5,15 @@ import {
   type DiscFinish,
   type EqBand,
 } from '../../store/useTurntableStore';
+import { ConfiguratorDrawer } from './ConfiguratorDrawer';
 
-const FINISH_OPTIONS: DiscFinish[] = ['SILVER', 'ORANGE', 'CHARCOAL'];
+const FINISH_OPTIONS: { id: DiscFinish; label: string }[] = [
+  { id: 'SILVER', label: 'SLV' },
+  { id: 'ORANGE', label: 'ORG' },
+  { id: 'CHARCOAL', label: 'CHR' },
+  { id: 'CLEAR', label: 'CLR' },
+  { id: 'SPLATTER', label: 'SPLT' },
+];
 
 const EQ_BANDS: { key: EqBand; label: string; freq: string }[] = [
   { key: 'low', label: 'LOW', freq: '120 HZ' },
@@ -26,6 +33,9 @@ export function ControlStrip() {
   const finish = useTurntableStore((s) => s.finish);
   const volume = useTurntableStore((s) => s.volume);
   const eq = useTurntableStore((s) => s.eq);
+  const chassisColor = useTurntableStore((s) => s.chassisColor);
+  const dustCoverInstalled = useTurntableStore((s) => s.dustCoverInstalled);
+  const activeModule = useTurntableStore((s) => s.activeModule);
 
   const togglePlay = useTurntableStore((s) => s.togglePlay);
   const stop = useTurntableStore((s) => s.stop);
@@ -39,9 +49,26 @@ export function ControlStrip() {
   const resetEq = useTurntableStore((s) => s.resetEq);
 
   const [eqOpen, setEqOpen] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
 
   const volumePercent = Math.round(volume * 100);
   const isEqActive = eq.low !== 0 || eq.mid !== 0 || eq.high !== 0;
+  const isConfigActive =
+    chassisColor !== 'SILVER' || dustCoverInstalled || activeModule !== 'NONE';
+
+  const handleToggleEq = () => {
+    setEqOpen((prev) => {
+      if (!prev) setConfigOpen(false);
+      return !prev;
+    });
+  };
+
+  const handleToggleConfig = () => {
+    setConfigOpen((prev) => {
+      if (!prev) setEqOpen(false);
+      return !prev;
+    });
+  };
 
   return (
     <section
@@ -236,19 +263,21 @@ export function ControlStrip() {
             DISC
           </span>
           <div
-            className="flex-1 grid grid-cols-3 border border-light-border dark:border-dark-border divide-x divide-light-border dark:divide-dark-border"
+            className="flex-1 grid grid-cols-5 border border-light-border dark:border-dark-border divide-x divide-light-border dark:divide-dark-border"
             role="group"
             aria-label="Vinyl disc finish"
           >
             {FINISH_OPTIONS.map((option) => {
-              const active = finish === option;
+              const active = finish === option.id;
               return (
                 <button
-                  key={option}
+                  key={option.id}
                   type="button"
+                  title={`${option.id} Pressing`}
+                  aria-label={`${option.id} pressing finish`}
                   aria-pressed={active}
-                  onClick={() => setFinish(option)}
-                  className={`group relative overflow-hidden min-h-[44px] px-gutter-xs inline-flex items-center justify-center font-label text-label-sm uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                  onClick={() => setFinish(option.id)}
+                  className={`group relative overflow-hidden min-h-[44px] px-1 inline-flex items-center justify-center font-label text-[10px] sm:text-label-sm uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                     active
                       ? 'bg-obsidian text-on-obsidian'
                       : 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface'
@@ -259,14 +288,14 @@ export function ControlStrip() {
                     aria-hidden="true"
                   />
                   <span className="roll-slot relative z-10 h-[15px]">
-                    <span className="roll-primary">{option}</span>
+                    <span className="roll-primary">{option.label}</span>
                     <span
                       className={`roll-secondary ${
                         active ? 'text-on-primary' : 'text-on-obsidian'
                       }`}
                       aria-hidden="true"
                     >
-                      {option}
+                      {option.label}
                     </span>
                   </span>
                 </button>
@@ -303,10 +332,10 @@ export function ControlStrip() {
           <button
             id="btn-eq-toggle"
             type="button"
-            onClick={() => setEqOpen((prev) => !prev)}
+            onClick={handleToggleEq}
             aria-expanded={eqOpen}
             aria-controls="dsp-eq-drawer"
-            className={`group relative overflow-hidden min-h-[44px] px-2.5 border inline-flex items-center justify-center gap-1.5 uppercase shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+            className={`group relative overflow-hidden min-h-[44px] px-2 border inline-flex items-center justify-center gap-1 uppercase shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
               eqOpen
                 ? 'bg-obsidian text-on-obsidian border-obsidian'
                 : 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border-light-border dark:border-dark-border'
@@ -332,8 +361,48 @@ export function ControlStrip() {
               </span>
             </span>
           </button>
+
+          <button
+            id="btn-config-toggle"
+            type="button"
+            onClick={handleToggleConfig}
+            aria-expanded={configOpen}
+            aria-controls="hardware-config-drawer"
+            className={`group relative overflow-hidden min-h-[44px] px-2.5 border inline-flex items-center justify-center gap-1.5 uppercase shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+              configOpen
+                ? 'bg-primary text-on-primary border-primary'
+                : 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border-light-border dark:border-dark-border'
+            }`}
+          >
+            <span
+              className={`kinetic-curtain ${configOpen ? 'bg-obsidian' : 'bg-obsidian'}`}
+              aria-hidden="true"
+            />
+            <span
+              className={`relative z-10 w-1.5 h-1.5 inline-block shrink-0 ${
+                configOpen
+                  ? 'bg-on-primary group-hover:bg-primary'
+                  : isConfigActive
+                    ? 'bg-primary'
+                    : 'bg-metadata'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="roll-slot relative z-10 h-[15px] font-label text-label-sm">
+              <span className="roll-primary">CONFIG</span>
+              <span
+                className={`roll-secondary ${configOpen ? 'text-primary' : 'text-on-obsidian'}`}
+                aria-hidden="true"
+              >
+                CONFIG
+              </span>
+            </span>
+          </button>
         </div>
       </div>
+
+      {/* Collapsible Swiss-Industrial Modular Hardware Configurator Drawer */}
+      <ConfiguratorDrawer open={configOpen} />
 
       {/* Collapsible 3-Band Analog Equalizer Drawer */}
       <AnimatePresence initial={false}>

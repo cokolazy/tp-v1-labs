@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { motion } from 'framer-motion';
 import { formatTime, useTurntableStore } from '../../store/useTurntableStore';
+import { exportPressingCard } from '../../utils/PressingCardExporter';
 import { ScrambleText } from './ScrambleText';
 
 export function TracklistTable() {
@@ -69,12 +70,29 @@ export function TracklistTable() {
   return (
     <section id="archive" className="scroll-mt-[64px] bg-light-surface dark:bg-dark-surface">
       <div className="px-gutter-md sm:px-gutter-xl py-gutter-lg border-b border-light-border dark:border-dark-border flex flex-wrap items-center justify-between gap-gutter-sm">
-        <h2 className="font-headline text-headline-md uppercase text-light-on-surface dark:text-dark-on-surface">
-          VINYL ARCHIVE
-        </h2>
-        <span className="font-label text-label-sm uppercase text-metadata dark:text-dark-on-surface-muted tabular-nums">
-          <ScrambleText text={countSummary} trigger="hover-view" durationMs={300} />
-        </span>
+        <div className="flex flex-wrap items-center gap-gutter-md">
+          <h2 className="font-headline text-headline-md uppercase text-light-on-surface dark:text-dark-on-surface">
+            VINYL ARCHIVE
+          </h2>
+          <span className="font-label text-label-sm uppercase text-metadata dark:text-dark-on-surface-muted tabular-nums">
+            <ScrambleText text={countSummary} trigger="hover-view" durationMs={300} />
+          </span>
+        </div>
+
+        <button
+          id="btn-archive-export-card"
+          type="button"
+          onClick={() => void exportPressingCard()}
+          className="group chamfer-cta relative overflow-hidden min-h-[44px] px-gutter-md bg-obsidian text-on-obsidian inline-flex items-center justify-center gap-1.5 uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <span className="kinetic-curtain bg-primary" aria-hidden="true" />
+          <span className="roll-slot relative z-10 h-[16px] font-label text-label-sm whitespace-nowrap">
+            <span className="roll-primary">EXPORT CARD ↗</span>
+            <span className="roll-secondary text-on-primary" aria-hidden="true">
+              EXPORT CARD ↗
+            </span>
+          </span>
+        </button>
       </div>
 
       <div className="w-full overflow-x-auto bg-light-surface-card dark:bg-dark-surface-card">

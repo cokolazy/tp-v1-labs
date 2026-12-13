@@ -3,124 +3,151 @@ import { useTurntableStore } from '../../store/useTurntableStore';
 
 export function StudioLighting() {
   const theme = useTurntableStore((s) => s.theme);
+  const activeModule = useTurntableStore((s) => s.activeModule);
   const isDark = theme === 'dark';
 
   return (
     <>
-      {/* Studio Environment with Rectangular Softboxes (re-bakes cleanly on theme toggle) */}
+      {/* High-Contrast Architectural Studio Softbox & Negative-Fill Environment Rig */}
       <Environment
         key={theme}
-        resolution={256}
+        resolution={512}
         frames={1}
-        environmentIntensity={isDark ? 0.62 : 1.05}
+        environmentIntensity={isDark ? 0.68 : 1.08}
       >
-        {/* Main Overhead Studio Diffuser Softbox */}
+        {/* Architectural Overhead Key Softbox Strip (traces OLED cover glass & brushed platter) */}
         <Lightformer
           form="rect"
-          intensity={isDark ? 1.8 : 2.8}
-          color={isDark ? '#E4E9F2' : '#FFFFFF'}
-          scale={[12, 6, 1]}
-          position={[0, 7.5, 0.5]}
+          intensity={isDark ? 2.4 : 3.2}
+          color={isDark ? '#E9EFFA' : '#FFFFFF'}
+          scale={[13, 3.2, 1]}
+          position={[0.4, 7.6, 0.35]}
           rotation={[Math.PI / 2, 0, 0]}
         />
 
-        {/* Left-Front Architectural Key Softbox Strip (sculpts aluminum bevels & vinyl sheen) */}
+        {/* Crisp Left-Front Bevel Rim Strip (sculpts CNC chamfers, knurling & vinyl bowtie sheen) */}
         <Lightformer
           form="rect"
-          intensity={isDark ? 2.4 : 2.6}
-          color={isDark ? '#D9E4F5' : '#FAF9F5'}
-          scale={[6, 2.6, 1]}
-          position={[-6.5, 3.6, 4.2]}
-          target={[0, 0.3, 0]}
+          intensity={isDark ? 3.1 : 3.0}
+          color={isDark ? '#DCE7F8' : '#FCFBF7'}
+          scale={[7.5, 1.35, 1]}
+          position={[-6.8, 3.4, 4.4]}
+          target={[0, 0.45, 0]}
         />
 
-        {/* Right-Rear Rim Softbox (catches #FF4D1A edge trim & straight tonearm wand) */}
+        {/* Razor Right-Rear Rim Highlight Strip (catches #FF4D1A trim, tonearm wand & docked modules) */}
         <Lightformer
           form="rect"
-          intensity={isDark ? 3.2 : 2.2}
-          color={isDark ? '#FFF0E6' : '#FFF8F2'}
-          scale={[5.5, 2.2, 1]}
-          position={[6.8, 3.0, -3.6]}
-          target={[0.6, 0.4, 0]}
+          intensity={isDark ? 3.8 : 2.8}
+          color={isDark ? '#FFF2E8' : '#FFF9F4'}
+          scale={[7.2, 1.25, 1]}
+          position={[7.6, 3.1, -3.5]}
+          target={[1.2, 0.45, 0]}
         />
 
-        {/* Low Front Fill Softbox (reveals front bevel seam & Torx fasteners) */}
+        {/* Narrow Rear Hairline Rim Strip (traces rear chassis bevel & gimbal cap screws) */}
         <Lightformer
           form="rect"
-          intensity={isDark ? 0.75 : 1.35}
+          intensity={isDark ? 2.2 : 1.65}
+          color={isDark ? '#D2DFF2' : '#F4F4F0'}
+          scale={[11.5, 0.9, 1]}
+          position={[0.5, 4.0, -7.0]}
+          target={[0.5, 0.45, 0]}
+        />
+
+        {/* Controlled Low Front Fill Strip (reveals front M3 counterbore bolts & lower perimeter trim) */}
+        <Lightformer
+          form="rect"
+          intensity={isDark ? 0.65 : 1.15}
           color="#F5F5F3"
-          scale={[9, 1.5, 1]}
-          position={[0.4, 1.2, 7.2]}
-          target={[0, 0.25, 0]}
+          scale={[9.5, 1.1, 1]}
+          position={[0.6, 1.15, 7.4]}
+          target={[0.5, 0.25, 0]}
         />
 
-        {/* Rear Top Accent Hairline Strip */}
+        {/* Dark Negative-Fill Side Cards — carves Leica/Braun photographic metallic falloff & contrast */}
         <Lightformer
           form="rect"
-          intensity={isDark ? 1.5 : 1.1}
-          color={isDark ? '#C9D6EA' : '#ECECE9'}
-          scale={[10, 1.2, 1]}
-          position={[0, 4.2, -6.8]}
-          target={[0, 0.4, 0]}
+          intensity={0.02}
+          color="#040507"
+          scale={[8, 7, 1]}
+          position={[-7.8, 1.8, -1.6]}
+          target={[0, 0.5, 0]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={0.02}
+          color="#040507"
+          scale={[8, 7, 1]}
+          position={[8.4, 1.8, 2.2]}
+          target={[0.8, 0.5, 0]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={0.03}
+          color="#050608"
+          scale={[12, 3.2, 1]}
+          position={[0.4, 5.2, 5.8]}
+          target={[0.4, 0.4, 0]}
         />
 
-        {/* Subtle Studio Floor Bounce */}
+        {/* Subtle Neutral Cyclorama Floor Bounce */}
         {!isDark && (
           <Lightformer
             form="rect"
-            intensity={0.55}
-            color="#ECECE9"
+            intensity={0.42}
+            color="#E8E8E4"
             scale={[14, 14, 1]}
-            position={[0, -3.5, 0]}
+            position={[0.4, -3.5, 0]}
             rotation={[-Math.PI / 2, 0, 0]}
           />
         )}
       </Environment>
 
-      {/* Soft Hemisphere Base Fill */}
+      {/* Calibrated Studio Hemisphere Fill (restrained for strong negative-fill depth) */}
       <hemisphereLight
         args={[
-          isDark ? '#9BA8BC' : '#F8F8F5',
-          isDark ? '#14161A' : '#D9DAD6',
-          isDark ? 0.28 : 0.65,
+          isDark ? '#9BA8BC' : '#F6F6F2',
+          isDark ? '#0E1014' : '#CFD1CD',
+          isDark ? 0.24 : 0.54,
         ]}
       />
 
-      {/* Primary Key Directional Light with Soft Crisp Shadows */}
+      {/* Primary Key Directional Light — 2048x2048 Tight-Bounded Soft Studio Shadows */}
       <directionalLight
-        position={[-4.8, 7.8, 4.6]}
-        intensity={isDark ? 1.35 : 1.75}
-        color={isDark ? '#EAF0FA' : '#FFFDF9'}
+        position={[-4.6, 7.8, 4.4]}
+        intensity={isDark ? 1.45 : 1.88}
+        color={isDark ? '#ECF2FC' : '#FFFDF8'}
         castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-near={1}
-        shadow-camera-far={22}
-        shadow-camera-left={-4.2}
-        shadow-camera-right={4.2}
-        shadow-camera-top={4.2}
-        shadow-camera-bottom={-4.2}
-        shadow-bias={-0.00035}
-        shadow-normalBias={0.02}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-near={2}
+        shadow-camera-far={18}
+        shadow-camera-left={-3.6}
+        shadow-camera-right={4.8}
+        shadow-camera-top={3.2}
+        shadow-camera-bottom={-3.2}
+        shadow-bias={-0.00025}
+        shadow-normalBias={0.015}
       />
 
-      {/* Secondary Cool/Warm Rim Accent Directional Light */}
+      {/* Secondary Rim Accent Directional Light (sculpts tonearm, counterbore lips & docked modules) */}
       <directionalLight
-        position={[5.6, 3.8, -4.2]}
-        intensity={isDark ? 0.95 : 0.62}
-        color={isDark ? '#FFD8C4' : '#EBF0F7'}
+        position={[6.2, 3.6, -4.4]}
+        intensity={isDark ? 1.05 : 0.72}
+        color={isDark ? '#FFD8C4' : '#EBF1FA'}
       />
 
-      {/* Grounded Studio Contact Shadows baked once per theme (zero per-frame shadow FBO cost) */}
+      {/* Soft Grounded Contact Shadows beneath Sorbothane Feet (re-bakes cleanly on theme/module change) */}
       <ContactShadows
-        key={`shadows-${theme}`}
+        key={`shadows-${theme}-${activeModule}`}
         frames={1}
-        position={[0, 0.002, 0]}
-        opacity={isDark ? 0.78 : 0.45}
-        scale={9.2}
-        blur={2.1}
-        far={2.2}
-        resolution={256}
-        color={isDark ? '#040507' : '#1E2024'}
+        position={[0.45, 0.002, 0]}
+        opacity={isDark ? 0.82 : 0.48}
+        scale={11.5}
+        blur={1.85}
+        far={1.8}
+        resolution={512}
+        color={isDark ? '#030406' : '#191B1F'}
       />
     </>
   );

@@ -63,6 +63,9 @@ export function useKeyboardShortcuts(): void {
       } else if (e.key === 'e' || e.key === 'E') {
         e.preventDefault();
         store.toggleExploded();
+      } else if (e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        store.toggleDustCoverOpen();
       } else if (e.key === 'f' || e.key === 'F') {
         store.toggleOledMode();
       } else if (e.key === 'r' || e.key === 'R') {

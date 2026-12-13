@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   formatCountdown,
   formatTime,
@@ -7,6 +7,7 @@ import {
   type FocusPhase,
   type OledMode,
 } from '../../store/useTurntableStore';
+import { exportPressingCard } from '../../utils/PressingCardExporter';
 import { ScrambleText } from './ScrambleText';
 
 const CAMERA_PRESETS: CameraPreset[] = ['HERO', 'TOP', 'STYLUS'];
@@ -26,6 +27,7 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
   const finish = useTurntableStore((s) => s.finish);
   const isSwappingVinyl = useTurntableStore((s) => s.isSwappingVinyl);
   const exploded = useTurntableStore((s) => s.exploded);
+  const exportToast = useTurntableStore((s) => s.exportToast);
   const cameraPreset = useTurntableStore((s) => s.cameraPreset);
   const cameraAzimuth = useTurntableStore((s) => s.cameraAzimuth);
   const cameraElevation = useTurntableStore((s) => s.cameraElevation);
@@ -50,6 +52,26 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
   const toggleFocusTimer = useTurntableStore((s) => s.toggleFocusTimer);
   const resetFocusTimer = useTurntableStore((s) => s.resetFocusTimer);
   const toggleAutoStopOnFocusEnd = useTurntableStore((s) => s.toggleAutoStopOnFocusEnd);
+
+  const [toastLabel, setToastLabel] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+
+  useEffect(() => {
+    if (!exportToast) return;
+    setToastLabel(exportToast.label);
+    const id = window.setTimeout(() => setToastLabel(null), 2600);
+    return () => window.clearTimeout(id);
+  }, [exportToast]);
+
+  const handleExportCard = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      await exportPressingCard();
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const activeTrack = tracks[activeTrackIdx] ?? tracks[0];
   const channelLabel =
@@ -144,6 +166,25 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
                   CAM {cameraAzimuth}° / {cameraElevation}°
                 </span>
               </div>
+
+              <button
+                id="btn-export-card"
+                type="button"
+                disabled={isExporting}
+                onClick={() => void handleExportCard()}
+                title="Export 1080×1350 Pressing Card PNG"
+                className="group relative overflow-hidden min-h-[44px] px-3 bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card border border-light-border dark:border-dark-border inline-flex items-center justify-center gap-1.5 uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+              >
+                <span className="kinetic-curtain bg-obsidian" aria-hidden="true" />
+                <span className="roll-slot relative z-10 h-[16px] font-label text-label-sm sm:text-label-md whitespace-nowrap">
+                  <span className="roll-primary">
+                    {isExporting ? 'EXPORTING...' : 'EXPORT CARD ↗'}
+                  </span>
+                  <span className="roll-secondary text-on-obsidian" aria-hidden="true">
+                    {isExporting ? 'EXPORTING...' : 'EXPORT CARD ↗'}
+                  </span>
+                </span>
+              </button>
 
               <button
                 id="btn-watch-film"
@@ -440,12 +481,23 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
                 durationMs={240}
               />
             </span>
+            {toastLabel && (
+              <div
+                id="export-toast-pill"
+                role="status"
+                aria-live="polite"
+                className="bg-obsidian text-on-obsidian border border-primary px-gutter-md py-gutter-xs inline-flex items-center gap-gutter-xs font-label text-label-sm uppercase"
+              >
+                <span className="w-2 h-2 bg-primary inline-block status-pulse" aria-hidden="true" />
+                <span className="text-primary">{toastLabel}</span>
+              </div>
+            )}
             <div className="bg-light-surface-card dark:bg-dark-surface-card border border-light-border dark:border-dark-border px-gutter-md py-gutter-xs sm:py-gutter-sm flex flex-col items-start lg:items-end gap-0.5">
               <span className="font-label text-label-sm uppercase text-metadata dark:text-dark-on-surface-muted">
-                [CLICK CHASSIS TO PLAY] · [DRAG TO ORBIT]
+                [SCRUB VINYL] · [CLICK GROOVE / DRAG ARM TO SEEK] · [DRAG BG TO ORBIT]
               </span>
               <span className="hidden sm:inline font-label text-[10px] tracking-[0.11em] uppercase text-metadata/80 dark:text-dark-on-surface-muted/80">
-                [SPACE] PLAY/STOP · [←/→] TRACK · [1-3] CAM · [E] EXPLODE · [F] FOCUS · [R] RPM · [C] CRACKLE
+                [SPACE] PLAY/STOP · [←/→] TRACK · [1-3] CAM · [E] EXPLODE · [D] COVER · [F] FOCUS · [R] RPM · [C] CRACKLE
               </span>
             </div>
           </div>
