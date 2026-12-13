@@ -1,23 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">
-  <!-- Sharp 0px matte obsidian chassis base -->
-  <rect width="32" height="32" fill="#121315" />
-  <rect x="0.5" y="0.5" width="31" height="31" stroke="#2E3133" stroke-width="1" />
+  <!-- Bottom #FF4D1A Sub-Chassis Trim Reveal -->
+  <rect x="2" y="28.2" width="27.5" height="1.8" fill="#FF4D1A" />
 
-  <!-- Signature safety-orange right edge accent trim -->
-  <rect x="29.5" y="2" width="1.5" height="28" fill="#FF4D1A" />
+  <!-- Module A: Left Anodized Aluminum Platter Deck -->
+  <rect x="1.1" y="3.1" width="19.2" height="25.2" fill="#E5E6E4" stroke="#121315" stroke-width="1.2" />
 
-  <!-- Concentric platter & micro-groove rings -->
-  <circle cx="13.5" cy="16" r="10" stroke="#ECECE9" stroke-width="1.5" />
-  <circle cx="13.5" cy="16" r="6.75" stroke="#ECECE9" stroke-opacity="0.38" stroke-width="0.9" />
-  <circle cx="13.5" cy="16" r="3.8" stroke="#ECECE9" stroke-opacity="0.22" stroke-width="0.8" />
+  <!-- Dark Modular Vertical Seam Gap -->
+  <rect x="20.3" y="3.2" width="1.6" height="25" fill="#121315" />
 
-  <!-- Safety-orange center spindle dot -->
-  <circle cx="13.5" cy="16" r="2.2" fill="#FF4D1A" />
+  <!-- Module B: Right Anodized Aluminum Control Module -->
+  <rect x="21.9" y="3.1" width="7.4" height="25.2" fill="#E5E6E4" stroke="#121315" stroke-width="1.2" />
 
-  <!-- Gimbal pivot & minimal diagonal straight tonearm -->
-  <circle cx="25" cy="7" r="2" fill="#ECECE9" />
-  <line x1="25" y1="7" x2="19.6" y2="22.8" stroke="#ECECE9" stroke-width="1.6" stroke-linecap="square" />
+  <!-- Signature #FF4D1A Right Edge Trim Rail -->
+  <rect x="29.3" y="3.6" width="2.1" height="24.2" fill="#FF4D1A" />
 
-  <!-- Angled safety-orange headshell tip -->
-  <line x1="20.4" y1="21.4" x2="18.2" y2="24.6" stroke="#FF4D1A" stroke-width="2.4" stroke-linecap="square" />
+  <!-- Circular Vinyl Platter (Dark Rim + #F5F5F3 Disc + #121315 Label + #FF4D1A Ring) -->
+  <circle cx="9.8" cy="15.8" r="7.6" fill="#121315" />
+  <circle cx="9.8" cy="15.8" r="6.8" fill="#F5F5F3" />
+  <circle cx="9.8" cy="15.8" r="5.0" stroke="#C7C9CC" stroke-width="0.7" />
+  <circle cx="9.8" cy="15.8" r="3.1" fill="#121315" />
+  <circle cx="9.8" cy="15.8" r="2.0" stroke="#FF4D1A" stroke-width="1.0" />
+  <circle cx="9.8" cy="15.8" r="0.8" fill="#ECECE9" />
+
+  <!-- Front-Left Orange Cue Cap -->
+  <circle cx="3.6" cy="25.4" r="1.2" fill="#FF4D1A" />
+
+  <!-- Straight Dark Tonearm + #FF4D1A Angled Cartridge -->
+  <circle cx="17.5" cy="8.0" r="1.8" fill="#121315" />
+  <line x1="17.5" y1="8.0" x2="14.7" y2="20.6" stroke="#121315" stroke-width="1.6" stroke-linecap="square" />
+  <line x1="15.1" y1="19.7" x2="13.5" y2="22.8" stroke="#FF4D1A" stroke-width="2.6" stroke-linecap="square" />
+
+  <!-- Module B Mini #121315 OLED Screen + #FF4D1A Spectrum Bars -->
+  <rect x="23.0" y="5.0" width="5.2" height="5.6" fill="#121315" />
+  <rect x="23.8" y="7.8" width="0.9" height="2.0" fill="#FF4D1A" />
+  <rect x="25.15" y="6.3" width="0.9" height="3.5" fill="#FF4D1A" />
+  <rect x="26.5" y="7.1" width="0.9" height="2.7" fill="#FF4D1A" />
+
+  <!-- Tactile Dark Keycap Blocks + Orange Linear Fader -->
+  <rect x="23.1" y="12.4" width="2.2" height="3.0" fill="#121315" />
+  <rect x="26.0" y="12.4" width="2.2" height="3.0" fill="#121315" />
+  <rect x="23.1" y="17.4" width="2.2" height="3.4" fill="#121315" />
+  <rect x="23.1" y="22.3" width="2.2" height="3.6" fill="#121315" />
+  <rect x="26.6" y="17.2" width="1.1" height="8.8" fill="#121315" />
+  <rect x="25.8" y="19.3" width="2.7" height="2.3" fill="#FF4D1A" />
 </svg>
