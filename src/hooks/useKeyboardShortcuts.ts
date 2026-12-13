@@ -1,0 +1,58 @@
+import { useEffect } from 'react';
+import { useTurntableStore } from '../store/useTurntableStore';
+
+/**
+ * Global keyboard shortcuts for TP-V1 hardware deck:
+ * - Space: Play / Stop
+ * - 1 / 2 / 3: Camera presets (HERO / TOP / STYLUS)
+ * - R: Toggle 33 / 45 RPM
+ * - C: Toggle analog vinyl crackle
+ */
+export function useKeyboardShortcuts(): void {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const store = useTurntableStore.getState();
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (target && target.tagName === 'BUTTON') {
+          target.blur();
+        }
+        if (store.isPlaying) {
+          store.stop();
+        } else {
+          store.play();
+        }
+        return;
+      }
+
+      if (e.key === '1') {
+        store.setCameraPreset('HERO');
+      } else if (e.key === '2') {
+        store.setCameraPreset('TOP');
+      } else if (e.key === '3') {
+        store.setCameraPreset('STYLUS');
+      } else if (e.key === 'r' || e.key === 'R') {
+        store.toggleRpm();
+      } else if (e.key === 'c' || e.key === 'C') {
+        store.toggleCrackle();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+}

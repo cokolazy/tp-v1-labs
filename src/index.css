@@ -1,0 +1,305 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  html.lenis,
+  html.lenis body {
+    height: auto;
+    scroll-behavior: auto !important;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+.chamfer-cta {
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+
+.crosshair-corner {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  z-index: 20;
+  transition:
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.crosshair-corner::before,
+.crosshair-corner::after {
+  content: "";
+  position: absolute;
+  background-color: currentColor;
+}
+
+.crosshair-corner::before {
+  left: 5px;
+  top: 0;
+  width: 1px;
+  height: 11px;
+}
+
+.crosshair-corner::after {
+  top: 5px;
+  left: 0;
+  width: 11px;
+  height: 1px;
+}
+
+/* ChainGPT Labs-inspired Curtain-Wipe & Dual-Layer Vertical Text Roll */
+.kinetic-curtain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translateY(101%);
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.group:hover .kinetic-curtain,
+.group:focus-visible .kinetic-curtain {
+  transform: translateY(0%);
+}
+
+.roll-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.roll-primary,
+.roll-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.roll-secondary {
+  position: absolute;
+  inset: 0;
+  transform: translateY(110%);
+}
+
+.group:hover .roll-primary,
+.group:focus-visible .roll-primary {
+  transform: translateY(-110%);
+}
+
+.group:hover .roll-secondary,
+.group:focus-visible .roll-secondary {
+  transform: translateY(0%);
+}
+
+/* Custom hardware linear fader */
+input[type="range"].hw-fader {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].hw-fader::-webkit-slider-runnable-track {
+  height: 4px;
+  background: #D2D4D7;
+}
+
+.dark input[type="range"].hw-fader::-webkit-slider-runnable-track {
+  background: #2E3133;
+}
+
+input[type="range"].hw-fader::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 26px;
+  background: #FF4D1A;
+  border: 1px solid #121315;
+  border-radius: 0px;
+  margin-top: -11px;
+}
+
+input[type="range"].hw-fader::-moz-range-track {
+  height: 4px;
+  background: #D2D4D7;
+}
+
+.dark input[type="range"].hw-fader::-moz-range-track {
+  background: #2E3133;
+}
+
+input[type="range"].hw-fader::-moz-range-thumb {
+  width: 14px;
+  height: 26px;
+  background: #FF4D1A;
+  border: 1px solid #121315;
+  border-radius: 0px;
+}
+
+@keyframes platterPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.status-pulse {
+  animation: platterPulse 1.6s ease-in-out infinite;
+}
+
+/* Specs Bento Wireframe SVG Kinetic Animations */
+@keyframes svgSpinCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes svgSpinCCW {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes svgBilletPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+  50% {
+    opacity: 0.55;
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes svgWaveFlow {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -48;
+  }
+}
+
+.group:hover .svg-orbit-cw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: svgSpinCW 7s linear infinite;
+}
+
+.group:hover .svg-orbit-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: svgSpinCCW 5s linear infinite;
+}
+
+.group:hover .svg-billet-pulse {
+  animation: svgBilletPulse 1.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.group:hover .svg-wave-oscillate {
+  stroke-dasharray: 18 6;
+  animation: svgWaveFlow 0.9s linear infinite;
+}
+
+/* Tracklist Live Mini Equalizer Bars */
+@keyframes eqBarA {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes eqBarB {
+  0%,
+  100% {
+    transform: scaleY(0.95);
+  }
+  45% {
+    transform: scaleY(0.22);
+  }
+  75% {
+    transform: scaleY(0.75);
+  }
+}
+
+@keyframes eqBarC {
+  0%,
+  100% {
+    transform: scaleY(0.42);
+  }
+  35% {
+    transform: scaleY(0.92);
+  }
+  70% {
+    transform: scaleY(0.2);
+  }
+}
+
+.eq-bar-1 {
+  transform-origin: bottom;
+  animation: eqBarA 0.62s ease-in-out infinite;
+}
+
+.eq-bar-2 {
+  transform-origin: bottom;
+  animation: eqBarB 0.52s ease-in-out infinite;
+}
+
+.eq-bar-3 {
+  transform-origin: bottom;
+  animation: eqBarC 0.7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kinetic-curtain,
+  .roll-primary,
+  .roll-secondary,
+  .crosshair-corner {
+    transition: none !important;
+  }
+  .svg-orbit-cw,
+  .svg-orbit-ccw,
+  .svg-billet-pulse,
+  .svg-wave-oscillate,
+  .eq-bar-1,
+  .eq-bar-2,
+  .eq-bar-3,
+  .status-pulse {
+    animation: none !important;
+  }
+}
