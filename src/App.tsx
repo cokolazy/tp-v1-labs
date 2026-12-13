@@ -5,6 +5,7 @@ import { ControlStrip } from './components/ui/ControlStrip';
 import { SpecsBento } from './components/ui/SpecsBento';
 import { TracklistTable } from './components/ui/TracklistTable';
 import { Preloader } from './components/ui/Preloader';
+import { GlobalDropOverlay } from './components/ui/GlobalDropOverlay';
 import { TurntableCanvas } from './components/scene/TurntableCanvas';
 import { useTurntableStore } from './store/useTurntableStore';
 import { useAudioSync } from './audio/useAudioSync';
@@ -40,6 +41,7 @@ export function App() {
   return (
     <>
       <Preloader />
+      <GlobalDropOverlay />
       <div className="min-h-screen w-full flex flex-col bg-light-surface dark:bg-dark-surface">
         <TopNavBar />
 

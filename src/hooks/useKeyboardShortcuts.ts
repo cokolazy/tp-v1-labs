@@ -4,6 +4,8 @@ import { useTurntableStore } from '../store/useTurntableStore';
 /**
  * Global keyboard shortcuts for TP-V1 hardware deck:
  * - Space: Play / Stop
+ * - ArrowLeft / [ : Previous track
+ * - ArrowRight / ] : Next track
  * - 1 / 2 / 3: Camera presets (HERO / TOP / STYLUS)
  * - R: Toggle 33 / 45 RPM
  * - C: Toggle analog vinyl crackle
@@ -39,7 +41,13 @@ export function useKeyboardShortcuts(): void {
         return;
       }
 
-      if (e.key === '1') {
+      if (e.key === 'ArrowLeft' || e.key === '[') {
+        e.preventDefault();
+        store.prevTrack();
+      } else if (e.key === 'ArrowRight' || e.key === ']') {
+        e.preventDefault();
+        store.nextTrack();
+      } else if (e.key === '1') {
         store.setCameraPreset('HERO');
       } else if (e.key === '2') {
         store.setCameraPreset('TOP');

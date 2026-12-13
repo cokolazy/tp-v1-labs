@@ -224,7 +224,7 @@ export function HeroStageHUD({ children }: HeroStageHUDProps) {
                 [CLICK CHASSIS TO PLAY] · [DRAG TO ORBIT]
               </span>
               <span className="hidden sm:inline font-label text-[10px] tracking-[0.11em] uppercase text-metadata/80 dark:text-dark-on-surface-muted/80">
-                [SPACE] PLAY/STOP · [1-3] CAM · [R] RPM · [C] CRACKLE
+                [SPACE] PLAY/STOP · [←/→] TRACK · [1-3] CAM · [R] RPM · [C] CRACKLE
               </span>
             </div>
           </div>

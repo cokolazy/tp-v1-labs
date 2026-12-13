@@ -6,7 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useTurntableStore, type CameraPreset } from '../../store/useTurntableStore';
 import { StudioLighting } from './StudioLighting';
 import { PostEffects } from './PostEffects';
-import { TP_V1_Model } from './TP_V1_Model';
+import { GlbTurntableAdapter } from './GlbTurntableAdapter';
 
 interface CameraPresetPose {
   azimuthDeg: number;
@@ -203,7 +203,7 @@ export function TurntableCanvas() {
         <color attach="background" args={[isDark ? '#131417' : '#F1F1EE']} />
         <Suspense fallback={null}>
           <StudioLighting />
-          <TP_V1_Model />
+          <GlbTurntableAdapter />
           <CameraRig />
           <PostEffects />
           <SceneReadySignal />

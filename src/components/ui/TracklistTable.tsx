@@ -1,4 +1,11 @@
-import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react';
+import {
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import { motion } from 'framer-motion';
 import { formatTime, useTurntableStore } from '../../store/useTurntableStore';
 import { ScrambleText } from './ScrambleText';
@@ -7,12 +14,15 @@ export function TracklistTable() {
   const tracks = useTurntableStore((s) => s.tracks);
   const activeTrackIdx = useTurntableStore((s) => s.activeTrackIdx);
   const deckPhase = useTurntableStore((s) => s.deckPhase);
-  const localFileName = useTurntableStore((s) => s.localFileName);
   const selectTrack = useTurntableStore((s) => s.selectTrack);
-  const loadLocalFile = useTurntableStore((s) => s.loadLocalFile);
+  const loadLocalFiles = useTurntableStore((s) => s.loadLocalFiles);
+  const removeLocalTrack = useTurntableStore((s) => s.removeLocalTrack);
 
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const dropInputRef = useRef<HTMLInputElement>(null);
+
+  const localTracksCount = tracks.filter((t) => t.source === 'local').length;
+  const archiveCount = tracks.length - localTracksCount;
 
   const handleRowKeyDown = (e: KeyboardEvent<HTMLTableRowElement>, idx: number) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -33,20 +43,28 @@ export function TracklistTable() {
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDraggingFile(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file && (file.type.startsWith('audio/') || /\.(mp3|wav)$/i.test(file.name))) {
-      loadLocalFile(file);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      loadLocalFiles(e.dataTransfer.files);
     }
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    loadLocalFile(file);
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    loadLocalFiles(files);
     e.target.value = '';
   };
 
+  const handleRemoveClick = (e: MouseEvent<HTMLButtonElement>, trackId: string) => {
+    e.stopPropagation();
+    removeLocalTrack(trackId);
+  };
+
   const isLivePlaying = deckPhase === 'PLAYING' || deckPhase === 'CUEING';
+  const countSummary =
+    localTracksCount > 0
+      ? `${archiveCount} ARCHIVE + ${localTracksCount} LOCAL // CLICK ROW TO CUE`
+      : `${tracks.length} TEST PRESSINGS // CLICK ROW TO CUE`;
 
   return (
     <section id="archive" className="scroll-mt-[64px] bg-light-surface dark:bg-dark-surface">
@@ -55,11 +73,7 @@ export function TracklistTable() {
           VINYL ARCHIVE
         </h2>
         <span className="font-label text-label-sm uppercase text-metadata dark:text-dark-on-surface-muted tabular-nums">
-          <ScrambleText
-            text={`${tracks.length} TEST PRESSINGS // CLICK ROW TO CUE`}
-            trigger="hover-view"
-            durationMs={300}
-          />
+          <ScrambleText text={countSummary} trigger="hover-view" durationMs={300} />
         </span>
       </div>
 
@@ -87,7 +101,7 @@ export function TracklistTable() {
               </th>
               <th
                 scope="col"
-                className="py-gutter-md px-gutter-md sm:px-gutter-xl font-label text-label-sm uppercase text-metadata dark:text-dark-on-surface-muted text-right w-24 sm:w-36"
+                className="py-gutter-md px-gutter-md sm:px-gutter-xl font-label text-label-sm uppercase text-metadata dark:text-dark-on-surface-muted text-right w-32 sm:w-44"
               >
                 DURATION
               </th>
@@ -97,8 +111,10 @@ export function TracklistTable() {
           <tbody className="divide-y divide-light-border dark:divide-dark-border">
             {tracks.map((track, idx) => {
               const isActive = idx === activeTrackIdx;
-              const idxLabel =
-                track.source === 'local' ? 'LC' : String(idx + 1).padStart(2, '0');
+              const isLocal = track.source === 'local';
+              const idxLabel = isLocal
+                ? `L${String(idx - archiveCount + 1).padStart(2, '0')}`
+                : String(idx + 1).padStart(2, '0');
 
               return (
                 <motion.tr
@@ -108,7 +124,7 @@ export function TracklistTable() {
                   viewport={{ once: true, amount: 0.15 }}
                   transition={{
                     duration: 0.3,
-                    delay: idx * 0.06,
+                    delay: Math.min(idx, 5) * 0.05,
                     ease: [0.16, 1, 0.3, 1],
                   }}
                   tabIndex={0}
@@ -127,7 +143,6 @@ export function TracklistTable() {
                       isActive ? '' : 'text-metadata dark:text-dark-on-surface-muted'
                     }`}
                   >
-                    {/* Left sliding safety-orange hover accent bar */}
                     <span
                       className={`pointer-events-none absolute left-0 top-0 bottom-0 w-[3px] bg-primary transition-transform duration-200 ease-camera-orbit origin-bottom ${
                         isActive ? 'scale-y-100' : 'scale-y-0 group-hover:scale-y-100'
@@ -170,7 +185,7 @@ export function TracklistTable() {
 
                   <td className="px-gutter-sm sm:px-gutter-lg font-body text-body-md">
                     <div className="flex flex-col transition-transform duration-[220ms] ease-camera-orbit group-hover:translate-x-[6px]">
-                      <span className="truncate max-w-[180px] sm:max-w-none">{track.title}</span>
+                      <span className="truncate max-w-[165px] sm:max-w-none">{track.title}</span>
                       <span
                         className={`sm:hidden font-label text-label-sm uppercase tabular-nums ${
                           isActive
@@ -178,7 +193,7 @@ export function TracklistTable() {
                             : 'text-metadata dark:text-dark-on-surface-muted'
                         }`}
                       >
-                        {track.bpm} BPM // {track.rpm} RPM
+                        {isLocal ? `LOCAL // ${track.rpm} RPM` : `${track.bpm} BPM // ${track.rpm} RPM`}
                       </span>
                     </div>
                   </td>
@@ -190,7 +205,7 @@ export function TracklistTable() {
                         : 'text-metadata dark:text-dark-on-surface-muted'
                     }`}
                   >
-                    {track.source === 'local'
+                    {isLocal
                       ? `LOCAL AUDIO // ${track.rpm} RPM`
                       : `${track.bpm} BPM // ${track.rpm} RPM`}
                   </td>
@@ -202,7 +217,26 @@ export function TracklistTable() {
                         : 'text-metadata dark:text-dark-on-surface-muted group-hover:text-light-on-surface dark:group-hover:text-dark-on-surface transition-colors duration-switch-snap'
                     }`}
                   >
-                    {track.durationSec > 0 ? formatTime(track.durationSec) : 'LOCAL'}
+                    <div className="inline-flex items-center justify-end gap-gutter-sm">
+                      <span>{track.durationSec > 0 ? formatTime(track.durationSec) : 'LOCAL'}</span>
+                      {isLocal && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleRemoveClick(e, track.id)}
+                          aria-label={`Remove ${track.title} from queue`}
+                          title="Remove local track"
+                          className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center border transition-colors duration-switch-snap focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                            isActive
+                              ? 'border-dark-border text-secondary hover:bg-primary hover:text-on-primary hover:border-primary'
+                              : 'border-light-border dark:border-dark-border text-metadata dark:text-dark-on-surface-muted hover:bg-primary hover:text-on-primary hover:border-primary'
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            close
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </motion.tr>
               );
@@ -211,7 +245,7 @@ export function TracklistTable() {
         </table>
       </div>
 
-      {/* Local File Dropzone / Empty Custom Pressing State */}
+      {/* Multi-File Local Audio Dropzone Bar */}
       <div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -225,24 +259,25 @@ export function TracklistTable() {
         <div className="flex items-center gap-gutter-sm min-w-0">
           <span
             className={`w-2 h-2 inline-block shrink-0 ${
-              localFileName || isDraggingFile ? 'bg-primary' : 'bg-metadata'
+              localTracksCount > 0 || isDraggingFile ? 'bg-primary' : 'bg-metadata'
             }`}
             aria-hidden="true"
           />
           <span className="font-label text-label-sm uppercase text-metadata dark:text-dark-on-surface-muted truncate">
-            {localFileName
-              ? `CUSTOM PRESSING LOADED // ${localFileName}`
-              : 'LOCAL DECK EMPTY // DROP .MP3 OR .WAV HERE TO PRESS DISC'}
+            {localTracksCount > 0
+              ? `${localTracksCount} LOCAL PRESSING${localTracksCount > 1 ? 'S' : ''} IN QUEUE // DROP MORE .MP3 OR .WAV FILES`
+              : 'LOCAL DECK EMPTY // DROP ONE OR MORE .MP3 / .WAV FILES TO PRESS QUEUE'}
           </span>
         </div>
 
         <input
           ref={dropInputRef}
           type="file"
+          multiple
           accept="audio/*,.mp3,.wav"
           onChange={handleFileChange}
           className="hidden"
-          aria-label="Browse local audio file"
+          aria-label="Browse local audio files"
         />
         <button
           type="button"
@@ -252,10 +287,10 @@ export function TracklistTable() {
           <span className="kinetic-curtain bg-obsidian" aria-hidden="true" />
           <span className="roll-slot relative z-10 h-[16px]">
             <span className="roll-primary">
-              {localFileName ? 'REPLACE FILE ↗' : 'BROWSE LOCAL AUDIO ↗'}
+              {localTracksCount > 0 ? 'ADD AUDIO FILES ↗' : 'BROWSE LOCAL AUDIO ↗'}
             </span>
             <span className="roll-secondary text-on-obsidian" aria-hidden="true">
-              {localFileName ? 'REPLACE FILE ↗' : 'BROWSE LOCAL AUDIO ↗'}
+              {localTracksCount > 0 ? 'ADD AUDIO FILES ↗' : 'BROWSE LOCAL AUDIO ↗'}
             </span>
           </span>
         </button>

@@ -15,16 +15,16 @@ const NAV_LINKS: { href: NavSectionHash; label: string }[] = [
 export function TopNavBar() {
   const theme = useTurntableStore((s) => s.theme);
   const toggleTheme = useTurntableStore((s) => s.toggleTheme);
-  const loadLocalFile = useTurntableStore((s) => s.loadLocalFile);
+  const loadLocalFiles = useTurntableStore((s) => s.loadLocalFiles);
 
   const { activeHash, notifyNavClick } = useScrollSpy();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    loadLocalFile(file);
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    loadLocalFiles(files);
     e.target.value = '';
   };
 
@@ -140,10 +140,11 @@ export function TopNavBar() {
             ref={fileInputRef}
             id="mp3-file-input"
             type="file"
+            multiple
             accept="audio/*,.mp3,.wav"
             onChange={handleFileChange}
             className="hidden"
-            aria-label="Upload local audio file"
+            aria-label="Upload local audio files"
           />
           <button
             id="upload-mp3-btn"

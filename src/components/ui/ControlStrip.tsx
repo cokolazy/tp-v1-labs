@@ -11,6 +11,8 @@ export function ControlStrip() {
 
   const togglePlay = useTurntableStore((s) => s.togglePlay);
   const stop = useTurntableStore((s) => s.stop);
+  const prevTrack = useTurntableStore((s) => s.prevTrack);
+  const nextTrack = useTurntableStore((s) => s.nextTrack);
   const toggleRpm = useTurntableStore((s) => s.toggleRpm);
   const toggleCrackle = useTurntableStore((s) => s.toggleCrackle);
   const setFinish = useTurntableStore((s) => s.setFinish);
@@ -24,18 +26,40 @@ export function ControlStrip() {
       aria-label="Hardware audio controls"
       className="scroll-mt-[64px] shrink-0 bg-light-surface-card dark:bg-dark-surface-card border-b border-light-border dark:border-dark-border grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12"
     >
-      {/* Cell 1: Transport Keycaps (PLAY/PAUSE, STOP) */}
-      <div className="xl:col-span-3 p-gutter-md border-b md:border-r xl:border-b-0 border-light-border dark:border-dark-border flex items-center gap-gutter-sm relative">
+      {/* Cell 1: Transport Keycaps (PREV, PLAY/PAUSE, STOP, NEXT) */}
+      <div className="xl:col-span-3 p-gutter-md border-b md:border-r xl:border-b-0 border-light-border dark:border-dark-border flex items-center gap-gutter-xs sm:gap-gutter-sm relative">
         <span
           className="crosshair-corner hidden xl:block -right-[6px] -bottom-[6px] text-metadata dark:text-dark-on-surface-muted"
           aria-hidden="true"
         />
         <button
+          id="btn-prev"
+          type="button"
+          onClick={prevTrack}
+          aria-label="Previous track"
+          title="Previous track (Left Arrow / [)"
+          className="group relative overflow-hidden min-h-[44px] min-w-[44px] px-2 bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border border-light-border dark:border-dark-border inline-flex items-center justify-center shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <span className="kinetic-curtain bg-obsidian" aria-hidden="true" />
+          <span className="roll-slot relative z-10 h-[20px]">
+            <span className="roll-primary material-symbols-outlined text-[18px]" aria-hidden="true">
+              skip_previous
+            </span>
+            <span
+              className="roll-secondary material-symbols-outlined text-[18px] text-on-obsidian"
+              aria-hidden="true"
+            >
+              skip_previous
+            </span>
+          </span>
+        </button>
+
+        <button
           id="btn-play"
           type="button"
           onClick={togglePlay}
           aria-pressed={isPlaying}
-          className={`group relative overflow-hidden flex-1 min-h-[44px] px-gutter-md border inline-flex items-center justify-center uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+          className={`group relative overflow-hidden flex-1 min-h-[44px] px-2 sm:px-gutter-sm border inline-flex items-center justify-center uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
             isPlaying
               ? 'bg-primary text-on-primary border-primary'
               : 'bg-obsidian text-on-obsidian border-obsidian'
@@ -50,7 +74,9 @@ export function ControlStrip() {
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 {isPlaying ? 'pause' : 'play_arrow'}
               </span>
-              <span className="font-label text-label-lg">{isPlaying ? 'PAUSE' : 'PLAY'}</span>
+              <span className="font-label text-label-md sm:text-label-lg">
+                {isPlaying ? 'PAUSE' : 'PLAY'}
+              </span>
             </span>
             <span
               className={`roll-secondary gap-gutter-xs ${
@@ -61,7 +87,9 @@ export function ControlStrip() {
               <span className="material-symbols-outlined text-[18px]">
                 {isPlaying ? 'pause' : 'play_arrow'}
               </span>
-              <span className="font-label text-label-lg">{isPlaying ? 'PAUSE' : 'PLAY'}</span>
+              <span className="font-label text-label-md sm:text-label-lg">
+                {isPlaying ? 'PAUSE' : 'PLAY'}
+              </span>
             </span>
           </span>
         </button>
@@ -70,7 +98,7 @@ export function ControlStrip() {
           id="btn-stop"
           type="button"
           onClick={stop}
-          className="group relative overflow-hidden flex-1 min-h-[44px] px-gutter-md bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border border-light-border dark:border-dark-border inline-flex items-center justify-center uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          className="group relative overflow-hidden flex-1 min-h-[44px] px-2 sm:px-gutter-sm bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border border-light-border dark:border-dark-border inline-flex items-center justify-center uppercase focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         >
           <span className="kinetic-curtain bg-obsidian" aria-hidden="true" />
           <span className="roll-slot relative z-10 h-[20px] gap-gutter-xs">
@@ -78,11 +106,33 @@ export function ControlStrip() {
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 stop
               </span>
-              <span className="font-label text-label-lg">STOP</span>
+              <span className="font-label text-label-md sm:text-label-lg">STOP</span>
             </span>
             <span className="roll-secondary gap-gutter-xs text-on-obsidian" aria-hidden="true">
               <span className="material-symbols-outlined text-[18px]">stop</span>
-              <span className="font-label text-label-lg">STOP</span>
+              <span className="font-label text-label-md sm:text-label-lg">STOP</span>
+            </span>
+          </span>
+        </button>
+
+        <button
+          id="btn-next"
+          type="button"
+          onClick={nextTrack}
+          aria-label="Next track"
+          title="Next track (Right Arrow / ])"
+          className="group relative overflow-hidden min-h-[44px] min-w-[44px] px-2 bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border border-light-border dark:border-dark-border inline-flex items-center justify-center shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <span className="kinetic-curtain bg-obsidian" aria-hidden="true" />
+          <span className="roll-slot relative z-10 h-[20px]">
+            <span className="roll-primary material-symbols-outlined text-[18px]" aria-hidden="true">
+              skip_next
+            </span>
+            <span
+              className="roll-secondary material-symbols-outlined text-[18px] text-on-obsidian"
+              aria-hidden="true"
+            >
+              skip_next
             </span>
           </span>
         </button>

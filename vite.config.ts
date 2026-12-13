@@ -1,8 +1,15 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const hasCustomGlb = fs.existsSync(path.resolve(__dirname, 'public/models/tp-v1.glb'));
+
 export default defineConfig({
   plugins: [react()],
+  define: {
+    __HAS_CUSTOM_GLB__: JSON.stringify(hasCustomGlb),
+  },
   build: {
     chunkSizeWarningLimit: 750,
     rollupOptions: {

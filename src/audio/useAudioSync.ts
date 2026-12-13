@@ -10,6 +10,9 @@ import { useTurntableStore } from '../store/useTurntableStore';
 export function useAudioSync(): void {
   useEffect(() => {
     audioEngine.setVolume(useTurntableStore.getState().volume);
+    audioEngine.setOnTrackEnded(() => {
+      useTurntableStore.getState().nextTrack();
+    });
 
     let rafId = 0;
     let lastFrameTime = performance.now();
@@ -49,6 +52,9 @@ export function useAudioSync(): void {
     };
 
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      audioEngine.setOnTrackEnded(null);
+    };
   }, []);
 }

@@ -25,7 +25,10 @@ class AudioEngine {
   private activeSource: AudioBufferSourceNode | null = null;
   private sourceFadeGain: GainNode | null = null;
   private activeTrackId: string | null = null;
+  private activeSourceType: 'archive' | 'local' = 'archive';
   private playSessionId = 0;
+  private onTrackEndedCb: (() => void) | null = null;
+  private endedDispatchedForSession = -1;
 
   private isPlayingAudio = false;
   private playbackRate = 1.0;
@@ -129,6 +132,21 @@ class AudioEngine {
     return decoded.duration;
   }
 
+  public setOnTrackEnded(cb: (() => void) | null): void {
+    this.onTrackEndedCb = cb;
+  }
+
+  /**
+   * Releases a decoded local AudioBuffer when a user removes a queued local track.
+   */
+  public releaseLocalTrack(trackId: string): void {
+    if (this.activeTrackId === trackId) {
+      this.stop();
+      this.activeTrackId = null;
+    }
+    this.localCache.delete(trackId);
+  }
+
   /**
    * Pre-renders a generative track buffer while the 2-stage tonearm swings in,
    * eliminating cold-start latency when the stylus lands on the vinyl.
@@ -161,6 +179,7 @@ class AudioEngine {
     this.stopSourceNode(true);
 
     this.activeTrackId = options.trackId;
+    this.activeSourceType = options.source;
     this.totalDurationSec =
       options.source === 'local' ? buffer.duration : Math.max(options.durationSec, buffer.duration);
     this.trackOffsetSec = Math.max(0, options.offsetSec);
@@ -168,8 +187,24 @@ class AudioEngine {
 
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    src.loop = true; // Continuous vinyl spin loop for both archive ambient & local tracks
+    // Archive generative loops continuously until durationSec; local tracks play full file then auto-advance
+    src.loop = options.source === 'archive';
     src.playbackRate.setValueAtTime(this.playbackRate, ctx.currentTime);
+
+    if (options.source === 'local') {
+      src.onended = () => {
+        if (
+          this.isPlayingAudio &&
+          sessionId === this.playSessionId &&
+          this.endedDispatchedForSession !== sessionId
+        ) {
+          this.endedDispatchedForSession = sessionId;
+          this.isPlayingAudio = false;
+          this.trackOffsetSec = this.totalDurationSec;
+          this.onTrackEndedCb?.();
+        }
+      };
+    }
 
     const fade = ctx.createGain();
     const now = ctx.currentTime;
@@ -179,7 +214,10 @@ class AudioEngine {
     src.connect(fade);
     fade.connect(this.warmthShelf);
 
-    const bufferOffset = buffer.duration > 0 ? this.trackOffsetSec % buffer.duration : 0;
+    const bufferOffset =
+      options.source === 'archive' && buffer.duration > 0
+        ? this.trackOffsetSec % buffer.duration
+        : Math.min(this.trackOffsetSec, Math.max(0, buffer.duration - 0.05));
     src.start(now, bufferOffset);
 
     this.activeSource = src;
@@ -266,8 +304,18 @@ class AudioEngine {
     const delta = Math.max(0, now - this.lastClockTime);
     this.lastClockTime = now;
     this.trackOffsetSec += delta * this.playbackRate;
+
     if (this.totalDurationSec > 0 && this.trackOffsetSec >= this.totalDurationSec) {
-      this.trackOffsetSec = this.trackOffsetSec % this.totalDurationSec;
+      this.trackOffsetSec = this.totalDurationSec;
+      if (
+        this.activeSourceType === 'archive' &&
+        this.endedDispatchedForSession !== this.playSessionId
+      ) {
+        this.endedDispatchedForSession = this.playSessionId;
+        this.isPlayingAudio = false;
+        this.stopSourceNode(true);
+        this.onTrackEndedCb?.();
+      }
     }
   }
 

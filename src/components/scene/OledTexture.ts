@@ -11,6 +11,8 @@ export interface OledDrawState {
   volume: number;
   crackleOn: boolean;
   spectrumBins: number[];
+  pulseIntensity?: number;
+  pulseLabel?: string;
 }
 
 /**
@@ -45,11 +47,12 @@ export class OledDisplayController {
       .slice(0, 16)
       .map((v) => Math.round(v * 20))
       .join(',');
+    const pulseStep = Math.round((state.pulseIntensity ?? 0) * 16);
     const hash = `${state.isPlaying}|${state.deckPhase}|${state.rpm}|${state.trackTitle}|${Math.floor(
       state.elapsedSec
     )}|${Math.floor(state.durationSec)}|${Math.round(state.volume * 100)}|${
       state.crackleOn
-    }|${roundedBins}`;
+    }|${pulseStep}|${state.pulseLabel ?? ''}|${roundedBins}`;
 
     if (!force && hash === this.lastDrawHash) return;
     this.lastDrawHash = hash;
@@ -174,6 +177,27 @@ export class OledDisplayController {
     ctx.fillRect(28, 318, w - 56, 6);
     ctx.fillStyle = '#FF4D1A';
     ctx.fillRect(28, 318, Math.round((w - 56) * progress), 6);
+
+    // Subtle safety-orange telemetry pulse overlay when new local tracks are queued
+    const pulse = state.pulseIntensity ?? 0;
+    if (pulse > 0.04) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, pulse);
+      ctx.strokeStyle = '#FF4D1A';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(14, 14, w - 28, h - 28);
+
+      if (state.pulseLabel) {
+        ctx.fillStyle = '#FF4D1A';
+        ctx.fillRect(28, 22, w - 56, 30);
+        ctx.fillStyle = '#121315';
+        ctx.font = '700 17px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(state.pulseLabel, w / 2, 37);
+      }
+      ctx.restore();
+    }
 
     this.texture.needsUpdate = true;
   }

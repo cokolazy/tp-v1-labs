@@ -137,7 +137,8 @@ export function TP_V1_Model() {
   const toggleRpm = useTurntableStore((s) => s.toggleRpm);
   const toggleCrackle = useTurntableStore((s) => s.toggleCrackle);
   const setFinish = useTurntableStore((s) => s.setFinish);
-  const selectTrack = useTurntableStore((s) => s.selectTrack);
+  const prevTrack = useTurntableStore((s) => s.prevTrack);
+  const nextTrack = useTurntableStore((s) => s.nextTrack);
   const setVolume = useTurntableStore((s) => s.setVolume);
   const setDraggingHardware = useTurntableStore((s) => s.setDraggingHardware);
   const triggerKeyPulse = useTurntableStore((s) => s.triggerKeyPulse);
@@ -220,6 +221,10 @@ export function TP_V1_Model() {
   const rpmToggleRef = useRef<THREE.Group>(null);
   const crackleToggleRef = useRef<THREE.Group>(null);
   const faderCapRef = useRef<THREE.Group>(null);
+  const oledMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const lastOledPulseSeqRef = useRef(0);
+  const oledPulseStrengthRef = useRef(0);
+  const oledPulseLabelRef = useRef('');
 
   // Keycap travel refs
   const keyRefs = useRef<Record<KeycapId, THREE.Group | null>>({
@@ -535,8 +540,21 @@ export function TP_V1_Model() {
     }
 
     // ------------------------------------------------------------------
-    // 6. Live 60 FPS FFT -> 3D OLED CanvasTexture Update
+    // 6. Live 60 FPS FFT + Queue Pulse -> 3D OLED CanvasTexture Update
     // ------------------------------------------------------------------
+    if (state.oledPulse && state.oledPulse.seq !== lastOledPulseSeqRef.current) {
+      lastOledPulseSeqRef.current = state.oledPulse.seq;
+      oledPulseStrengthRef.current = 1.0;
+      oledPulseLabelRef.current = state.oledPulse.label;
+    } else if (oledPulseStrengthRef.current > 0) {
+      oledPulseStrengthRef.current = Math.max(0, oledPulseStrengthRef.current - dt * 0.72);
+    }
+
+    if (oledMatRef.current) {
+      const baseEmissive = state.theme === 'dark' ? 1.45 : 1.2;
+      oledMatRef.current.emissiveIntensity = baseEmissive + oledPulseStrengthRef.current * 0.55;
+    }
+
     oledController.update({
       isPlaying: state.isPlaying,
       deckPhase: state.deckPhase,
@@ -547,6 +565,8 @@ export function TP_V1_Model() {
       volume: state.volume,
       crackleOn: state.crackleOn,
       spectrumBins: audioEngine.latestBins,
+      pulseIntensity: oledPulseStrengthRef.current,
+      pulseLabel: oledPulseLabelRef.current,
     });
   });
 
@@ -561,9 +581,13 @@ export function TP_V1_Model() {
     setFinish(next);
   };
 
-  const handleNextTrack = () => {
-    const { activeTrackIdx, tracks } = useTurntableStore.getState();
-    selectTrack((activeTrackIdx + 1) % tracks.length);
+  const handleScanKey = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    if (e.shiftKey) {
+      prevTrack();
+    } else {
+      nextTrack();
+    }
   };
 
   const handleRecordKey = () => {
@@ -1083,6 +1107,7 @@ export function TP_V1_Model() {
           <mesh position={[0, 0.013, 0]} rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[0.96, 0.66]} />
             <meshStandardMaterial
+              ref={oledMatRef}
               color="#000000"
               emissive="#FFFFFF"
               emissiveMap={oledController.texture}
@@ -1170,13 +1195,13 @@ export function TP_V1_Model() {
             </mesh>
           </group>
 
-          {/* Key 3: SCAN (Cues next archive pressing) */}
+          {/* Key 3: SCAN (Cues next track; Shift+Click cues previous track) */}
           <group
             ref={(el) => {
               keyRefs.current.SCAN = el;
             }}
             position={[0.13, 0.039, 0]}
-            onClick={handleControlClick(handleNextTrack)}
+            onClick={handleScanKey}
             {...pointerHoverHandlers}
           >
             <RoundedBox args={[0.21, 0.062, 0.34]} radius={0.014} smoothness={4} castShadow>
