@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type NavSectionHash = '#stage' | '#specs' | '#archive' | '#audio-strip';
+export type NavSectionHash =
+  | '#stage'
+  | '#anatomy'
+  | '#specs'
+  | '#archive'
+  | '#datasheet';
 
-const TRACKED_IDS: NavSectionHash[] = ['#stage', '#audio-strip', '#specs', '#archive'];
+const TRACKED_IDS: NavSectionHash[] = [
+  '#stage',
+  '#anatomy',
+  '#specs',
+  '#archive',
+  '#datasheet',
+];
 
 /**
- * Tracks the currently active page section based on scroll position relative
- * to the 64px sticky TopNavBar, plus explicit click priority for the docked audio rail.
+ * Tracks the currently active landing page section relative to the 64px sticky TopNavBar.
  */
 export function useScrollSpy(): {
   activeHash: NavSectionHash;
@@ -31,19 +41,17 @@ export function useScrollSpy(): {
       const docHeight = document.documentElement.scrollHeight;
       const viewHeight = window.innerHeight;
 
-      // Top of page always highlights 01 STAGE
       if (scrollY < 48) {
         setActiveHash('#stage');
         return;
       }
 
-      // Bottom of page cleanly highlights 03 ARCHIVE
       if (scrollY + viewHeight >= docHeight - 64) {
-        setActiveHash('#archive');
+        setActiveHash('#datasheet');
         return;
       }
 
-      const threshold = 136; // 64px header + breathing band
+      const threshold = 160;
       let current: NavSectionHash = '#stage';
 
       for (const hash of TRACKED_IDS) {

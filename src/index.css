@@ -285,6 +285,42 @@ input[type="range"].hw-fader::-moz-range-thumb {
   animation: eqBarC 0.7s ease-in-out infinite;
 }
 
+/* Infinite Telemetry Marquee Ticker (GPU-composited, pauses on hover) */
+@keyframes marqueeScroll {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 32s linear infinite;
+  will-change: transform;
+}
+
+.marquee-wrapper:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+/* Live Acoustic Signal Flow SVG Trace Pulse */
+@keyframes signalTraceFlow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.signal-trace-active {
+  stroke-dasharray: 10 8;
+  animation: signalTraceFlow 0.75s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kinetic-curtain,
   .roll-primary,
@@ -299,7 +335,9 @@ input[type="range"].hw-fader::-moz-range-thumb {
   .eq-bar-1,
   .eq-bar-2,
   .eq-bar-3,
-  .status-pulse {
+  .status-pulse,
+  .marquee-track,
+  .signal-trace-active {
     animation: none !important;
   }
 }

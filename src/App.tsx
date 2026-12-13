@@ -2,8 +2,13 @@ import { useEffect } from 'react';
 import { TopNavBar } from './components/ui/TopNavBar';
 import { HeroStageHUD } from './components/ui/HeroStageHUD';
 import { ControlStrip } from './components/ui/ControlStrip';
+import { ManifestoSection } from './components/ui/ManifestoSection';
+import { HardwareAnatomy } from './components/ui/HardwareAnatomy';
 import { SpecsBento } from './components/ui/SpecsBento';
+import { SignalFlowSection } from './components/ui/SignalFlowSection';
 import { TracklistTable } from './components/ui/TracklistTable';
+import { DatasheetSection } from './components/ui/DatasheetSection';
+import { MegaFooter } from './components/ui/MegaFooter';
 import { Preloader } from './components/ui/Preloader';
 import { GlobalDropOverlay } from './components/ui/GlobalDropOverlay';
 import { TurntableCanvas } from './components/scene/TurntableCanvas';
@@ -54,18 +59,15 @@ export function App() {
             <ControlStrip />
           </div>
 
+          <ManifestoSection />
+          <HardwareAnatomy />
           <SpecsBento />
+          <SignalFlowSection />
           <TracklistTable />
+          <DatasheetSection />
         </main>
 
-        <footer className="px-gutter-md sm:px-gutter-xl py-gutter-md bg-light-surface dark:bg-dark-surface border-t border-light-border dark:border-dark-border flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-xs">
-          <span className="font-label text-label-sm uppercase text-metadata dark:text-dark-on-surface-muted">
-            TP-V1 LABS // PRECISION AUDIO HARDWARE
-          </span>
-          <span className="font-label text-label-sm uppercase text-metadata dark:text-dark-on-surface-muted tabular-nums">
-            47.3769° N, 8.5417° E // ZURICH
-          </span>
-        </footer>
+        <MegaFooter />
       </div>
     </>
   );

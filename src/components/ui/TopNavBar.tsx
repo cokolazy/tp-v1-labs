@@ -7,9 +7,10 @@ import { ScrambleText } from './ScrambleText';
 
 const NAV_LINKS: { href: NavSectionHash; label: string }[] = [
   { href: '#stage', label: '01 STAGE' },
-  { href: '#specs', label: '02 SPECS' },
-  { href: '#archive', label: '03 ARCHIVE' },
-  { href: '#audio-strip', label: '04 AUDIO' },
+  { href: '#anatomy', label: '02 ANATOMY' },
+  { href: '#specs', label: '03 SPECS' },
+  { href: '#archive', label: '04 ARCHIVE' },
+  { href: '#datasheet', label: '05 DATASHEET' },
 ];
 
 export function TopNavBar() {
@@ -66,7 +67,7 @@ export function TopNavBar() {
         {/* Center Cell: Indexed Navigation Links with ScrollSpy Indicator + Vertical Roll */}
         <nav
           aria-label="Primary sections"
-          className="hidden lg:flex lg:col-span-6 px-gutter-lg border-r border-light-border dark:border-dark-border items-stretch justify-center gap-gutter-sm xl:gap-gutter-lg relative"
+          className="hidden lg:flex lg:col-span-6 px-gutter-sm xl:px-gutter-lg border-r border-light-border dark:border-dark-border items-stretch justify-center gap-0.5 xl:gap-gutter-sm relative"
         >
           {NAV_LINKS.map((link) => {
             const isActive = activeHash === link.href;
@@ -76,7 +77,7 @@ export function TopNavBar() {
                 href={link.href}
                 onClick={(e) => handleNavClick(e, link.href)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`group relative min-h-[44px] px-gutter-md inline-flex items-center overflow-hidden font-label text-label-md uppercase transition-colors duration-switch-snap focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                className={`group relative min-h-[44px] px-2 xl:px-3 inline-flex items-center overflow-hidden font-label text-label-sm xl:text-label-md uppercase whitespace-nowrap transition-colors duration-switch-snap focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                   isActive
                     ? 'text-light-on-surface dark:text-dark-on-surface'
                     : 'text-metadata dark:text-dark-on-surface-muted hover:text-light-on-surface dark:hover:text-dark-on-surface'
