@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -251,13 +251,46 @@ function SceneReadySignal() {
 
 export function TurntableCanvas() {
   const theme = useTurntableStore((s) => s.theme);
+  const setStageVisible = useTurntableStore((s) => s.setStageVisible);
   const isDark = theme === 'dark';
 
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [isStageVisible, setLocalStageVisible] = useState(true);
+
+  // Pause 3D WebGL render loop, N8AO, Bloom & OLED redraws completely when #stage scrolls off-screen
+  useEffect(() => {
+    const targetEl = document.getElementById('stage') ?? containerRef.current;
+    if (!targetEl || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const visible = entry.isIntersecting;
+        setLocalStageVisible(visible);
+        setStageVisible(visible);
+      },
+      {
+        threshold: 0.01,
+        rootMargin: '120px 0px',
+      }
+    );
+
+    observer.observe(targetEl);
+    return () => {
+      observer.disconnect();
+    };
+  }, [setStageVisible]);
+
   return (
-    <div className="w-full h-full cursor-grab active:cursor-grabbing touch-none">
+    <div
+      ref={containerRef}
+      className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
+    >
       <Canvas
         shadows
         dpr={[1, 1.5]}
+        frameloop={isStageVisible ? 'always' : 'demand'}
         camera={{ fov: 34, near: 0.1, far: 80, position: [5.22, 2.74, 5.81] }}
         gl={{
           antialias: true,

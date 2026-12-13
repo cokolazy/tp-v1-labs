@@ -25,7 +25,7 @@ export function MegaFooter() {
   };
 
   return (
-    <footer className="bg-light-surface dark:bg-dark-surface border-t border-light-border dark:border-dark-border flex flex-col">
+    <footer className="section-contain bg-light-surface dark:bg-dark-surface border-t border-light-border dark:border-dark-border flex flex-col">
       {/* 3-Column Swiss Structural Utility Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-light-border dark:divide-dark-border border-b border-light-border dark:border-dark-border">
         {/* Col 1: Indexed Navigation */}

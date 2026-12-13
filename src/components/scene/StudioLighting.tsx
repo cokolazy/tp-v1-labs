@@ -1,10 +1,44 @@
+import { useEffect, useState } from 'react';
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei';
 import { useTurntableStore } from '../../store/useTurntableStore';
+
+const SHADOW_SETTLE_DELAY_MS = 650;
 
 export function StudioLighting() {
   const theme = useTurntableStore((s) => s.theme);
   const activeModule = useTurntableStore((s) => s.activeModule);
+  const dustCoverInstalled = useTurntableStore((s) => s.dustCoverInstalled);
+  const dustCoverOpen = useTurntableStore((s) => s.dustCoverOpen);
+  const exploded = useTurntableStore((s) => s.exploded);
+  const sceneReady = useTurntableStore((s) => s.sceneReady);
+  const shadowSyncNonce = useTurntableStore((s) => s.shadowSyncNonce);
   const isDark = theme === 'dark';
+
+  const [shadowsSettled, setShadowsSettled] = useState(false);
+  const [shadowBakeKey, setShadowBakeKey] = useState(0);
+
+  // Hide ContactShadows during motion (module slide, hinge swing, explode) and re-bake once settled
+  useEffect(() => {
+    setShadowsSettled(false);
+    if (exploded || !sceneReady) return;
+
+    const timerId = window.setTimeout(() => {
+      setShadowBakeKey((prev) => prev + 1);
+      setShadowsSettled(true);
+    }, SHADOW_SETTLE_DELAY_MS);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [
+    theme,
+    activeModule,
+    dustCoverInstalled,
+    dustCoverOpen,
+    exploded,
+    sceneReady,
+    shadowSyncNonce,
+  ]);
 
   return (
     <>
@@ -137,18 +171,20 @@ export function StudioLighting() {
         color={isDark ? '#FFD8C4' : '#EBF1FA'}
       />
 
-      {/* Soft Grounded Contact Shadows beneath Sorbothane Feet (re-bakes cleanly on theme/module change) */}
-      <ContactShadows
-        key={`shadows-${theme}-${activeModule}`}
-        frames={1}
-        position={[0.45, 0.002, 0]}
-        opacity={isDark ? 0.82 : 0.48}
-        scale={11.5}
-        blur={1.85}
-        far={1.8}
-        resolution={512}
-        color={isDark ? '#030406' : '#191B1F'}
-      />
+      {/* Soft Grounded Contact Shadows beneath Sorbothane Feet — strictly hidden while exploded or mid-slide */}
+      {shadowsSettled && !exploded && (
+        <ContactShadows
+          key={shadowBakeKey}
+          frames={1}
+          position={[0.45, 0.002, 0]}
+          opacity={isDark ? 0.82 : 0.48}
+          scale={11.5}
+          blur={1.85}
+          far={0.62}
+          resolution={512}
+          color={isDark ? '#030406' : '#191B1F'}
+        />
+      )}
     </>
   );
 }

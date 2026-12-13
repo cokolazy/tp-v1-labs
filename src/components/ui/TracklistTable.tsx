@@ -68,7 +68,7 @@ export function TracklistTable() {
       : `${tracks.length} TEST PRESSINGS // CLICK ROW TO CUE`;
 
   return (
-    <section id="archive" className="scroll-mt-[64px] bg-light-surface dark:bg-dark-surface">
+    <section id="archive" className="section-contain scroll-mt-[64px] bg-light-surface dark:bg-dark-surface">
       <div className="px-gutter-md sm:px-gutter-xl py-gutter-lg border-b border-light-border dark:border-dark-border flex flex-wrap items-center justify-between gap-gutter-sm">
         <div className="flex flex-wrap items-center gap-gutter-md">
           <h2 className="font-headline text-headline-md uppercase text-light-on-surface dark:text-dark-on-surface">

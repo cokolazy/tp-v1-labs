@@ -83,7 +83,7 @@ export function SpecsBento() {
   };
 
   return (
-    <section id="specs" className="scroll-mt-[64px] border-b border-light-border dark:border-dark-border">
+    <section id="specs" className="section-contain scroll-mt-[64px] border-b border-light-border dark:border-dark-border">
       <div className="px-gutter-md sm:px-gutter-xl py-gutter-lg border-b border-light-border dark:border-dark-border flex flex-wrap items-center justify-between gap-gutter-sm bg-light-surface dark:bg-dark-surface">
         <h2 className="font-headline text-headline-md uppercase text-light-on-surface dark:text-dark-on-surface">
           ENGINEERING TELEMETRY

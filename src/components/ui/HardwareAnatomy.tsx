@@ -140,7 +140,7 @@ export function HardwareAnatomy() {
     <section
       id="anatomy"
       aria-label="Interactive hardware anatomy"
-      className="scroll-mt-[64px] border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface"
+      className="section-contain-style scroll-mt-[64px] border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface"
     >
       {/* Section Header */}
       <div className="px-gutter-md sm:px-gutter-xl py-gutter-lg border-b border-light-border dark:border-dark-border flex flex-wrap items-center justify-between gap-gutter-sm">
@@ -487,7 +487,7 @@ export function HardwareAnatomy() {
         </div>
 
         {/* Right Scrolling Product Knowledge Cards Column */}
-        <div className="lg:col-span-6 divide-y divide-light-border dark:divide-dark-border">
+        <div className="section-contain lg:col-span-6 divide-y divide-light-border dark:divide-dark-border">
           {ANATOMY_MODULES.map((mod, idx) => {
             const isActive = idx === activeIdx;
             return (

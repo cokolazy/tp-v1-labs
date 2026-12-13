@@ -149,11 +149,12 @@ export function DatasheetSection() {
   };
 
   return (
-    <section
-      id="datasheet"
-      aria-label="Full technical datasheet and Batch-01 hardware reservation"
-      className="scroll-mt-[64px] border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface"
-    >
+    <>
+      <section
+        id="datasheet"
+        aria-label="Full technical datasheet and Batch-01 hardware reservation"
+        className="section-contain scroll-mt-[64px] border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface"
+      >
       {/* Section Header */}
       <div className="px-gutter-md sm:px-gutter-xl py-gutter-lg border-b border-light-border dark:border-dark-border flex flex-wrap items-center justify-between gap-gutter-sm">
         <div className="flex items-center gap-gutter-sm">
@@ -319,8 +320,9 @@ export function DatasheetSection() {
           </button>
         </div>
       </div>
+      </section>
 
-      {/* Batch-01 Serialized Hardware Reservation Modal */}
+      {/* Batch-01 Serialized Hardware Reservation Modal (outside contained section so fixed covers viewport) */}
       <AnimatePresence>
         {modalOpen && (
           <motion.div
@@ -329,7 +331,7 @@ export function DatasheetSection() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
             onClick={() => setModalOpen(false)}
-            className="fixed inset-0 z-50 bg-obsidian/80 backdrop-blur-[2px] flex items-center justify-center p-gutter-md"
+            className="fixed inset-0 z-50 bg-obsidian/85 flex items-center justify-center p-gutter-md"
             role="dialog"
             aria-modal="true"
             aria-labelledby="reserve-modal-title"
@@ -481,6 +483,6 @@ export function DatasheetSection() {
           </motion.div>
         )}
       </AnimatePresence>
-    </section>
+    </>
   );
 }

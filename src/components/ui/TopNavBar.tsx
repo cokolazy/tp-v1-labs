@@ -37,7 +37,7 @@ export function TopNavBar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-light-surface dark:bg-dark-surface border-b border-light-border dark:border-dark-border">
+    <header className="section-contain-style sticky top-0 z-40 w-full bg-light-surface dark:bg-dark-surface border-b border-light-border dark:border-dark-border">
       <div className="min-h-[64px] lg:h-[64px] flex items-stretch justify-between lg:grid lg:grid-cols-12">
         {/* Left Cell: Brand Wordmark + Glowing #FF4D1A Status Dot */}
         <div className="lg:col-span-3 px-gutter-md lg:px-gutter-lg lg:border-r border-light-border dark:border-dark-border flex items-center justify-between gap-gutter-sm relative min-w-0">

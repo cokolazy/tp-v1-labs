@@ -18,6 +18,15 @@
   }
 }
 
+/* Isolate layout/style recalculations on lower datasheet sections for 60–120 FPS scrolling */
+.section-contain {
+  contain: layout style;
+}
+
+.section-contain-style {
+  contain: style;
+}
+
 .material-symbols-outlined {
   display: inline-block;
   width: 1em;

@@ -54,7 +54,7 @@ export function ManifestoSection() {
     <section
       id="manifesto"
       aria-label="Design manifesto and hardware philosophy"
-      className="scroll-mt-[64px] border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface"
+      className="section-contain scroll-mt-[64px] border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface"
     >
       {/* 1px-Bordered Infinite Telemetry Marquee Strip (pauses on hover) */}
       <div

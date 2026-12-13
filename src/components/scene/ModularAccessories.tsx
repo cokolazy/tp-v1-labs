@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { RoundedBox, useGLTF } from '@react-three/drei';
@@ -166,30 +166,62 @@ function HingedDustCover() {
           smoothness={3}
           position={[0, H - T * 0.5, D * 0.5]}
           material={acrylicMat}
+          castShadow={false}
+          receiveShadow={false}
         />
-        <mesh position={[0, (H - T) * 0.5, D - T * 0.5]} material={acrylicMat}>
+        <mesh
+          position={[0, (H - T) * 0.5, D - T * 0.5]}
+          material={acrylicMat}
+          castShadow={false}
+          receiveShadow={false}
+        >
           <boxGeometry args={[W - T * 2, H - T, T]} />
         </mesh>
-        <mesh position={[0, (H - T) * 0.5, T * 0.5]} material={acrylicMat}>
+        <mesh
+          position={[0, (H - T) * 0.5, T * 0.5]}
+          material={acrylicMat}
+          castShadow={false}
+          receiveShadow={false}
+        >
           <boxGeometry args={[W - T * 2, H - T, T]} />
         </mesh>
-        <mesh position={[-W * 0.5 + T * 0.5, (H - T) * 0.5, D * 0.5]} material={acrylicMat}>
+        <mesh
+          position={[-W * 0.5 + T * 0.5, (H - T) * 0.5, D * 0.5]}
+          material={acrylicMat}
+          castShadow={false}
+          receiveShadow={false}
+        >
           <boxGeometry args={[T, H - T, D]} />
         </mesh>
-        <mesh position={[W * 0.5 - T * 0.5, (H - T) * 0.5, D * 0.5]} material={acrylicMat}>
+        <mesh
+          position={[W * 0.5 - T * 0.5, (H - T) * 0.5, D * 0.5]}
+          material={acrylicMat}
+          castShadow={false}
+          receiveShadow={false}
+        >
           <boxGeometry args={[T, H - T, D]} />
         </mesh>
 
-        <mesh position={[0, H, D]} material={edgeRimMat}>
+        <mesh position={[0, H, D]} material={edgeRimMat} castShadow={false} receiveShadow={false}>
           <boxGeometry args={[W, 0.01, 0.01]} />
         </mesh>
-        <mesh position={[0, H, 0.01]} material={edgeRimMat}>
+        <mesh position={[0, H, 0.01]} material={edgeRimMat} castShadow={false} receiveShadow={false}>
           <boxGeometry args={[W, 0.01, 0.01]} />
         </mesh>
-        <mesh position={[-W * 0.5, H, D * 0.5]} material={edgeRimMat}>
+        <mesh
+          position={[-W * 0.5, H, D * 0.5]}
+          material={edgeRimMat}
+          castShadow={false}
+          receiveShadow={false}
+        >
           <boxGeometry args={[0.01, 0.01, D]} />
         </mesh>
-        <mesh position={[W * 0.5, H, D * 0.5]} material={edgeRimMat}>
+        <mesh
+          position={[W * 0.5, H, D * 0.5]}
+          material={edgeRimMat}
+          castShadow={false}
+          receiveShadow={false}
+        >
           <boxGeometry args={[0.01, 0.01, D]} />
         </mesh>
 
@@ -216,6 +248,23 @@ function HingedDustCover() {
   );
 }
 
+const NO_SHADOW_MODULE_NODES = new Set([
+  'tube_glass_l',
+  'tube_glass_r',
+  'tube_filament_l',
+  'tube_filament_r',
+]);
+
+function isTransparentModuleMesh(obj: THREE.Mesh, matName: string): boolean {
+  if (matName === 'MAT_Tube_Glass' || matName === 'MAT_Cover_Glass') return true;
+  let curr: THREE.Object3D | null = obj;
+  while (curr) {
+    if (NO_SHADOW_MODULE_NODES.has(curr.name)) return true;
+    curr = curr.parent;
+  }
+  return false;
+}
+
 /**
  * Clones a loaded module GLB scene, clones per-mesh materials, applies uniform 0.35 box UVs
  * on `MAT_Aluminum_Anodized` meshes, and collects chassis & trim targets for 1:1 colorway parity.
@@ -227,8 +276,6 @@ function prepareModuleGlbScene(sourceScene: THREE.Group, trimNodeName: string) {
 
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
-    obj.castShadow = true;
-    obj.receiveShadow = true;
 
     if (Array.isArray(obj.material)) {
       obj.material = obj.material.map((m) => m.clone());
@@ -237,6 +284,10 @@ function prepareModuleGlbScene(sourceScene: THREE.Group, trimNodeName: string) {
     }
 
     const mat = !Array.isArray(obj.material) ? obj.material : null;
+    const isGlassOrFilament = isTransparentModuleMesh(obj, mat?.name ?? '');
+    obj.castShadow = !isGlassOrFilament;
+    obj.receiveShadow = !isGlassOrFilament;
+
     if (mat && mat.name === 'MAT_Aluminum_Anodized') {
       obj.geometry = obj.geometry.clone();
       applyUniformBoxUVs(obj.geometry, 0.35);
@@ -338,6 +389,10 @@ function TubePreampGlb({ chassisColor, aluTextures, radialBrushedTextures }: Mod
     () => prepared.root.getObjectByName('p1_gain_dial') ?? null,
     [prepared.root]
   );
+
+  useEffect(() => {
+    useTurntableStore.getState().bumpShadowSync();
+  }, [prepared.root]);
 
   // Bind crystal-clear glass & emissive filament materials onto named Blender nodes
   useEffect(() => {
@@ -499,6 +554,10 @@ function StudioMonitorGlb({ chassisColor, aluTextures, radialBrushedTextures }: 
     };
   }, [silkscreenTexture]);
 
+  useEffect(() => {
+    useTurntableStore.getState().bumpShadowSync();
+  }, [prepared.root]);
+
   const wooferRef = useMemo(() => {
     const node = prepared.root.getObjectByName('s1_woofer_cone') ?? null;
     return { node, restY: node?.position.y ?? 0.458 };
@@ -611,12 +670,19 @@ function MagneticSideModule() {
   const slideVelRef = useRef(0);
   const prevModRef = useRef(activeModule);
 
-  useEffect(() => {
-    if (activeModule !== 'NONE' && activeModule !== prevModRef.current) {
+  useLayoutEffect(() => {
+    if (activeModule === 'NONE') {
+      prevModRef.current = activeModule;
+      return;
+    }
+    if (activeModule !== prevModRef.current) {
       slideOffsetRef.current = 1.35;
       slideVelRef.current = 0;
     }
     prevModRef.current = activeModule;
+    if (dockGroupRef.current) {
+      dockGroupRef.current.position.set(MODULE_DOCK_X + slideOffsetRef.current, 0, 0);
+    }
   }, [activeModule]);
 
   useFrame((_, rawDelta) => {
@@ -634,6 +700,12 @@ function MagneticSideModule() {
     if (slideOffsetRef.current < 0) {
       slideOffsetRef.current = 0;
       slideVelRef.current = 0;
+    } else if (
+      Math.abs(slideOffsetRef.current - targetOffset) < 0.0005 &&
+      Math.abs(slideVelRef.current) < 0.002
+    ) {
+      slideOffsetRef.current = targetOffset;
+      slideVelRef.current = 0;
     }
 
     dockGroupRef.current.position.x = MODULE_DOCK_X + slideOffsetRef.current;
@@ -642,16 +714,18 @@ function MagneticSideModule() {
   if (activeModule === 'NONE') return null;
 
   return (
-    <group ref={dockGroupRef} name="magnetic-side-module" position={[MODULE_DOCK_X, 0, 0]}>
+    <group ref={dockGroupRef} name="magnetic-side-module">
       <Suspense fallback={null}>
         {activeModule === 'TP_P1_TUBE' ? (
           <TubePreampGlb
+            key="tp-p1-tube"
             chassisColor={chassisColor}
             aluTextures={aluTextures}
             radialBrushedTextures={radialBrushedTextures}
           />
         ) : (
           <StudioMonitorGlb
+            key="tp-s1-monitor"
             chassisColor={chassisColor}
             aluTextures={aluTextures}
             radialBrushedTextures={radialBrushedTextures}

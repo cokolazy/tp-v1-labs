@@ -514,14 +514,20 @@ function GlbModelInstance({ url }: GlbModelInstanceProps) {
     const root = scene.clone(true);
     root.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
         // Clone materials per mesh so chassis colorway updates never mutate cached useGLTF materials
         if (Array.isArray(obj.material)) {
           obj.material = obj.material.map((m) => m.clone());
         } else if (obj.material) {
           obj.material = obj.material.clone();
         }
+        const matName =
+          !Array.isArray(obj.material) && obj.material ? obj.material.name : '';
+        const isCoverGlass =
+          obj.name === 'oled_cover_glass' ||
+          obj.parent?.name === 'oled_cover_glass' ||
+          matName === 'MAT_Cover_Glass';
+        obj.castShadow = !isCoverGlass;
+        obj.receiveShadow = !isCoverGlass;
       }
     });
     return root;
@@ -1489,26 +1495,28 @@ function GlbModelInstance({ url }: GlbModelInstanceProps) {
       oledMatRef.current.emissiveIntensity = baseEmissive + pulseStrengthRef.current * 0.55;
     }
 
-    oledController.update({
-      oledMode: state.oledMode,
-      isPlaying: state.isPlaying,
-      deckPhase: state.deckPhase,
-      rpm: state.rpm,
-      trackTitle: currTrack.title,
-      elapsedSec: liveElapsed,
-      durationSec: currTrack.durationSec,
-      volume: state.volume,
-      crackleOn: state.crackleOn,
-      spectrumBins: audioEngine.latestBins,
-      focusPhase: state.focusPhase,
-      focusSessionCount: state.focusSessionCount,
-      focusRemainingSec: state.focusRemainingSec,
-      focusTotalSec: state.focusTotalSec,
-      focusRunning: state.focusRunning,
-      autoStopOnFocusEnd: state.autoStopOnFocusEnd,
-      pulseIntensity: pulseStrengthRef.current,
-      pulseLabel: pulseLabelRef.current,
-    });
+    if (state.isStageVisible) {
+      oledController.update({
+        oledMode: state.oledMode,
+        isPlaying: state.isPlaying,
+        deckPhase: state.deckPhase,
+        rpm: state.rpm,
+        trackTitle: currTrack.title,
+        elapsedSec: liveElapsed,
+        durationSec: currTrack.durationSec,
+        volume: state.volume,
+        crackleOn: state.crackleOn,
+        spectrumBins: audioEngine.latestBins,
+        focusPhase: state.focusPhase,
+        focusSessionCount: state.focusSessionCount,
+        focusRemainingSec: state.focusRemainingSec,
+        focusTotalSec: state.focusTotalSec,
+        focusRunning: state.focusRunning,
+        autoStopOnFocusEnd: state.autoStopOnFocusEnd,
+        pulseIntensity: pulseStrengthRef.current,
+        pulseLabel: pulseLabelRef.current,
+      });
+    }
   });
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {

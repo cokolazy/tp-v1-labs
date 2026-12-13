@@ -113,6 +113,8 @@ export interface TurntableState {
   cameraAzimuth: number;
   cameraElevation: number;
   isDraggingHardware: boolean;
+  isStageVisible: boolean;
+  shadowSyncNonce: number;
   exploded: boolean;
   filmModalOpen: boolean;
   exportToast: { seq: number; label: string } | null;
@@ -157,6 +159,8 @@ export interface TurntableState {
   setCameraPreset: (preset: CameraPreset) => void;
   setCameraAngles: (azimuth: number, elevation: number) => void;
   setDraggingHardware: (dragging: boolean) => void;
+  setStageVisible: (visible: boolean) => void;
+  bumpShadowSync: () => void;
   toggleExploded: () => void;
   setExploded: (val: boolean) => void;
   openFilmModal: () => void;
@@ -226,6 +230,8 @@ export const useTurntableStore = create<TurntableState>()(
       cameraAzimuth: 42,
       cameraElevation: 18,
       isDraggingHardware: false,
+      isStageVisible: true,
+      shadowSyncNonce: 0,
       exploded: false,
       filmModalOpen: false,
       exportToast: null,
@@ -933,6 +939,14 @@ export const useTurntableStore = create<TurntableState>()(
       setElapsedSec: (elapsedSec) => set({ elapsedSec }),
 
       setSpectrumBins: (spectrumBins) => set({ spectrumBins }),
+
+      setStageVisible: (isStageVisible) => {
+        if (get().isStageVisible !== isStageVisible) {
+          set({ isStageVisible });
+        }
+      },
+
+      bumpShadowSync: () => set((state) => ({ shadowSyncNonce: state.shadowSyncNonce + 1 })),
     }),
     {
       name: 'tp-v1-labs-prefs',

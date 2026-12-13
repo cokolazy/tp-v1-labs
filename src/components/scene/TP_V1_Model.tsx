@@ -724,26 +724,28 @@ export function TP_V1_Model() {
       oledMatRef.current.emissiveIntensity = baseEmissive + oledPulseStrengthRef.current * 0.55;
     }
 
-    oledController.update({
-      oledMode: state.oledMode,
-      isPlaying: state.isPlaying,
-      deckPhase: state.deckPhase,
-      rpm: state.rpm,
-      trackTitle: activeTrack.title,
-      elapsedSec: liveElapsed,
-      durationSec: activeTrack.durationSec,
-      volume: state.volume,
-      crackleOn: state.crackleOn,
-      spectrumBins: audioEngine.latestBins,
-      focusPhase: state.focusPhase,
-      focusSessionCount: state.focusSessionCount,
-      focusRemainingSec: state.focusRemainingSec,
-      focusTotalSec: state.focusTotalSec,
-      focusRunning: state.focusRunning,
-      autoStopOnFocusEnd: state.autoStopOnFocusEnd,
-      pulseIntensity: oledPulseStrengthRef.current,
-      pulseLabel: oledPulseLabelRef.current,
-    });
+    if (state.isStageVisible) {
+      oledController.update({
+        oledMode: state.oledMode,
+        isPlaying: state.isPlaying,
+        deckPhase: state.deckPhase,
+        rpm: state.rpm,
+        trackTitle: activeTrack.title,
+        elapsedSec: liveElapsed,
+        durationSec: activeTrack.durationSec,
+        volume: state.volume,
+        crackleOn: state.crackleOn,
+        spectrumBins: audioEngine.latestBins,
+        focusPhase: state.focusPhase,
+        focusSessionCount: state.focusSessionCount,
+        focusRemainingSec: state.focusRemainingSec,
+        focusTotalSec: state.focusTotalSec,
+        focusRunning: state.focusRunning,
+        autoStopOnFocusEnd: state.autoStopOnFocusEnd,
+        pulseIntensity: oledPulseStrengthRef.current,
+        pulseLabel: oledPulseLabelRef.current,
+      });
+    }
   });
 
   const handleControlClick = (action: () => void) => (e: ThreeEvent<MouseEvent>) => {
